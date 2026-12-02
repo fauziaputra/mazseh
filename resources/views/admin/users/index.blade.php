@@ -1,15 +1,19 @@
-<x-layouts.staff title="Pengguna" heading="Pengguna">
+<x-layouts.staff title="Manajemen Pengguna" heading="Manajemen Pengguna">
     <div class="page-title">
         <div>
-            <h1>Pengguna</h1>
-            <p>Atur peran staf dan verifikasi dokumen KTP & SIM pelanggan.</p>
+            <h1>Manajemen Pengguna &amp; Staf</h1>
+            <p>Kelola akun admin, kasir, pelanggan, serta verifikasi dokumen identitas KTP &amp; SIM.</p>
         </div>
+        <a href="{{ route('admin.users.create') }}" class="btn btn-primary">
+            <x-icon name="plus" />
+            <span>Tambah Pengguna</span>
+        </a>
     </div>
 
-    <nav class="category-tabs" aria-label="Filter pengguna">
+    <nav class="category-tabs" aria-label="Filter peran pengguna">
         <a href="{{ route('admin.users.index') }}" class="chip {{ ! $role && ! $onlyPendingDocuments ? 'active' : '' }}"><span>Semua</span></a>
         @foreach($roles as $key => $label)
-            <a href="{{ route('admin.users.index', ['peran' => $key]) }}" class="chip {{ $role === $key ? 'active' : '' }}"><span>{{ $label }}</span></a>
+            <a href="{{ route('admin.users.index', ['role' => $key]) }}" class="chip {{ $role === $key ? 'active' : '' }}"><span>{{ $label }}</span></a>
         @endforeach
         <a href="{{ route('admin.users.index', ['dokumen' => 1]) }}" class="chip {{ $onlyPendingDocuments ? 'active' : '' }}">
             <span>Dokumen menunggu</span>
@@ -18,39 +22,47 @@
     </nav>
 
     <section class="table-panel">
-        <form class="table-tools" action="{{ route('admin.users.index') }}" method="GET" role="search">
-            @if($role)<input type="hidden" name="peran" value="{{ $role }}">@endif
-            @if($onlyPendingDocuments)<input type="hidden" name="dokumen" value="1">@endif
-            <div class="search-field">
-                <x-icon name="search" />
-                <label for="user-search" class="sr-only">Cari pengguna</label>
-                <input id="user-search" name="q" type="search" value="{{ $search }}" placeholder="Nama atau email">
-            </div>
-            <button type="submit" class="btn btn-dark"><x-icon name="search" /><span>Cari</span></button>
-        </form>
+        <search>
+            <form class="table-tools" action="{{ route('admin.users.index') }}" method="GET" aria-label="Cari pengguna">
+                @if($role)<input type="hidden" name="role" value="{{ $role }}">@endif
+                @if($onlyPendingDocuments)<input type="hidden" name="dokumen" value="1">@endif
+                <div class="search-field">
+                    <x-icon name="search" />
+                    <label for="user-search" class="sr-only">Cari nama, email, atau nomor telepon</label>
+                    <input id="user-search" name="q" type="search" value="{{ $search }}" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Nama, email, atau nomor telepon">
+                </div>
+                <div class="inline-actions">
+                    <button type="submit" class="btn btn-dark"><x-icon name="search" /><span>Cari</span></button>
+                    @if($search !== '' || $role || $onlyPendingDocuments)
+                        <a href="{{ route('admin.users.index') }}" class="btn btn-ghost">Reset</a>
+                    @endif
+                </div>
+            </form>
+        </search>
 
-        <div class="table-scroll">
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Daftar pengguna">
             <table>
                 <thead>
                     <tr>
                         <th scope="col">Pengguna</th>
-                        <th scope="col">Dokumen KTP & SIM</th>
+                        <th scope="col">Dokumen KTP &amp; SIM</th>
                         <th scope="col">Peran</th>
+                        <th scope="col" class="text-right">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($users as $user)
                         @php($document = $user->dokumenPelanggan)
                         <tr>
-                            <td>
+                            <th scope="row">
                                 <div class="od-row" style="--od-gap:12px;">
                                     <span class="avatar">{{ $user->initials }}</span>
                                     <div>
                                         <strong>{{ $user->name }}</strong>
-                                        <small>{{ $user->email }} &bull; {{ $user->transaksi_count }} pesanan</small>
+                                        <small>{{ $user->email }}@if($user->phone) &bull; {{ $user->phone }}@endif &bull; {{ $user->transaksi_count }} pesanan</small>
                                     </div>
                                 </div>
-                            </td>
+                            </th>
                             <td>
                                 @if($document)
                                     <span class="badge {{ $document->status_badge_class }}"><x-icon name="shield" />{{ $document->status_label }}</span>
@@ -59,7 +71,7 @@
                                         @if($document->file_sim)<a href="{{ route('files.document', [$user->id, 'sim']) }}" target="_blank" rel="noopener" class="text-link">SIM</a>@endif
                                     </small>
                                     @if($document->status_verifikasi === 'menunggu_validasi')
-                                        <form action="{{ route('admin.users.document', $user->id) }}" method="POST" class="inline-actions" style="margin-top:8px;">
+                                        <form action="{{ route('admin.users.document', $user->id) }}" method="POST" class="inline-actions" style="margin-top:8px;" aria-label="Verifikasi dokumen {{ $user->name }}">
                                             @csrf
                                             @method('PATCH')
                                             <button type="submit" name="status" value="disetujui" class="btn btn-outline btn-small" style="color:var(--green);">Setujui</button>
@@ -74,7 +86,7 @@
                                 @if($user->is(Auth::user()))
                                     <span class="badge blue">{{ $user->role_label }} (Anda)</span>
                                 @else
-                                    <form action="{{ route('admin.users.role', $user->id) }}" method="POST" class="inline-actions">
+                                    <form action="{{ route('admin.users.role', $user->id) }}" method="POST" class="inline-actions" aria-label="Ubah peran {{ $user->name }}">
                                         @csrf
                                         @method('PATCH')
                                         <label for="role-{{ $user->id }}" class="sr-only">Peran {{ $user->name }}</label>
@@ -87,9 +99,27 @@
                                     </form>
                                 @endif
                             </td>
+                            <td class="text-right">
+                                <div class="inline-actions" style="justify-content:flex-end;">
+                                    <a href="{{ route('admin.users.edit', $user->id) }}" class="btn btn-outline btn-small">
+                                        <x-icon name="edit" />
+                                        <span>Edit</span>
+                                    </a>
+                                    @if(! $user->is(Auth::user()))
+                                        <form action="{{ route('admin.users.destroy', $user->id) }}" method="POST" aria-label="Hapus pengguna {{ $user->name }}">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="btn btn-outline btn-small" style="color:var(--red);">
+                                                <x-icon name="trash" />
+                                                <span>Hapus</span>
+                                            </button>
+                                        </form>
+                                    @endif
+                                </div>
+                            </td>
                         </tr>
                     @empty
-                        <tr><td colspan="3" class="table-empty">Tidak ada pengguna yang cocok.</td></tr>
+                        <tr><td colspan="4" class="table-empty">Tidak ada pengguna yang cocok.</td></tr>
                     @endforelse
                 </tbody>
             </table>

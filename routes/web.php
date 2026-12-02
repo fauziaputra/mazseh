@@ -2,6 +2,12 @@
 
 use App\Http\Controllers\Admin\CarController as AdminCarController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Admin\KatalogMobilController as AdminKatalogMobilController;
+use App\Http\Controllers\Admin\KategoriMobilController as AdminKategoriMobilController;
+use App\Http\Controllers\Admin\LaporanController as AdminLaporanController;
+use App\Http\Controllers\Admin\LogActivityController as AdminLogActivityController;
+use App\Http\Controllers\Admin\PemeliharaanController as AdminPemeliharaanController;
+use App\Http\Controllers\Admin\SesiChatAiController as AdminSesiChatAiController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\AiChatController;
 use App\Http\Controllers\AuthController;
@@ -93,18 +99,62 @@ Route::middleware(['auth', 'role:kasir,admin'])->prefix('pengaturan')->name('sta
     Route::delete('/sesi-lain', [StaffSettingsController::class, 'logoutOtherSessions'])->middleware('throttle:6,1')->name('sessions');
 });
 
-// Admin Panel
-Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
-    Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
-    Route::get('/armada', [AdminCarController::class, 'index'])->name('cars.index');
-    Route::get('/armada/baru', [AdminCarController::class, 'create'])->name('cars.create');
-    Route::post('/armada', [AdminCarController::class, 'store'])->name('cars.store');
-    Route::get('/armada/{id}/ubah', [AdminCarController::class, 'edit'])->whereNumber('id')->name('cars.edit');
-    Route::put('/armada/{id}', [AdminCarController::class, 'update'])->whereNumber('id')->name('cars.update');
-    Route::get('/pengguna', [AdminUserController::class, 'index'])->name('users.index');
-    Route::patch('/pengguna/{id}/peran', [AdminUserController::class, 'updateRole'])->whereNumber('id')->name('users.role');
-    Route::patch('/pengguna/{id}/dokumen', [AdminUserController::class, 'verifyDocument'])->whereNumber('id')->name('users.document');
-});
+// Admin Panel (khusus role admin)
+Route::middleware(['auth', 'role:admin'])
+    ->prefix('admin')
+    ->name('admin.')
+    ->group(function (): void {
+        // 1. Dashboard Eksekutif Admin
+        Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
+
+        // 2. CRUD Kategori Mobil
+        Route::get('/kategori', [AdminKategoriMobilController::class, 'index'])->name('kategori.index');
+        Route::post('/kategori', [AdminKategoriMobilController::class, 'store'])->name('kategori.store');
+        Route::put('/kategori/{id}', [AdminKategoriMobilController::class, 'update'])->whereNumber('id')->name('kategori.update');
+        Route::delete('/kategori/{id}', [AdminKategoriMobilController::class, 'destroy'])->whereNumber('id')->name('kategori.destroy');
+
+        // 3. CRUD Katalog Armada Mobil (dengan Optimistic Locking `versi`)
+        Route::get('/mobil', [AdminKatalogMobilController::class, 'index'])->name('mobil.index');
+        Route::get('/mobil/create', [AdminKatalogMobilController::class, 'create'])->name('mobil.create');
+        Route::post('/mobil', [AdminKatalogMobilController::class, 'store'])->name('mobil.store');
+        Route::get('/mobil/{id}/edit', [AdminKatalogMobilController::class, 'edit'])->whereNumber('id')->name('mobil.edit');
+        Route::put('/mobil/{id}', [AdminKatalogMobilController::class, 'update'])->whereNumber('id')->name('mobil.update');
+        Route::delete('/mobil/{id}', [AdminKatalogMobilController::class, 'destroy'])->whereNumber('id')->name('mobil.destroy');
+
+        // 4. CRUD Pemeliharaan / Servis Armada
+        Route::get('/pemeliharaan', [AdminPemeliharaanController::class, 'index'])->name('pemeliharaan.index');
+        Route::post('/pemeliharaan', [AdminPemeliharaanController::class, 'store'])->name('pemeliharaan.store');
+        Route::put('/pemeliharaan/{id}/selesai', [AdminPemeliharaanController::class, 'complete'])->whereNumber('id')->name('pemeliharaan.complete');
+        Route::delete('/pemeliharaan/{id}', [AdminPemeliharaanController::class, 'destroy'])->whereNumber('id')->name('pemeliharaan.destroy');
+
+        // 5. CRUD Manajemen Pengguna & Staf (Admin, Kasir, Pelanggan)
+        Route::get('/users', [AdminUserController::class, 'index'])->name('users.index');
+        Route::get('/users/create', [AdminUserController::class, 'create'])->name('users.create');
+        Route::post('/users', [AdminUserController::class, 'store'])->name('users.store');
+        Route::get('/users/{id}/edit', [AdminUserController::class, 'edit'])->whereNumber('id')->name('users.edit');
+        Route::put('/users/{id}', [AdminUserController::class, 'update'])->whereNumber('id')->name('users.update');
+        Route::delete('/users/{id}', [AdminUserController::class, 'destroy'])->whereNumber('id')->name('users.destroy');
+
+        // 6. Laporan Keuangan & Operasional (Filter Tanggal, Export CSV, & Cetak)
+        Route::get('/laporan', [AdminLaporanController::class, 'index'])->name('laporan.index');
+        Route::get('/laporan/export-csv', [AdminLaporanController::class, 'exportCsv'])->name('laporan.export-csv');
+        Route::get('/laporan/cetak', [AdminLaporanController::class, 'print'])->name('laporan.print');
+
+        // 7. Audit Log Aktivitas & Keamanan
+        Route::get('/logs', [AdminLogActivityController::class, 'index'])->name('logs.index');
+
+        // 8. Monitoring Sesi Chat AI
+        Route::get('/chat-ai', [AdminSesiChatAiController::class, 'index'])->name('chat-ai.index');
+
+        // Rute armada & aksi cepat pengguna eksisting (kompatibilitas UI & tes panel admin)
+        Route::get('/armada', [AdminCarController::class, 'index'])->name('cars.index');
+        Route::get('/armada/baru', [AdminCarController::class, 'create'])->name('cars.create');
+        Route::post('/armada', [AdminCarController::class, 'store'])->name('cars.store');
+        Route::get('/armada/{id}/ubah', [AdminCarController::class, 'edit'])->whereNumber('id')->name('cars.edit');
+        Route::put('/armada/{id}', [AdminCarController::class, 'update'])->whereNumber('id')->name('cars.update');
+        Route::patch('/pengguna/{id}/peran', [AdminUserController::class, 'updateRole'])->whereNumber('id')->name('users.role');
+        Route::patch('/pengguna/{id}/dokumen', [AdminUserController::class, 'verifyDocument'])->whereNumber('id')->name('users.document');
+    });
 
 // Kasir Panel (kasir & admin)
 Route::middleware(['auth', 'role:kasir,admin'])
