@@ -3,11 +3,15 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\StoreUserRequest;
+use App\Http\Requests\Admin\UpdateUserRequest;
 use App\Models\DocumentPelanggan;
-use App\Models\LogActivity;
 use App\Models\User;
+use App\Services\ActivityLogService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -24,22 +28,28 @@ class UserController extends Controller
         'admin' => 'Admin',
     ];
 
+    public function __construct(public ActivityLogService $activityLog) {}
+
     /**
      * Daftar pengguna dengan filter peran, pencarian, dan antrean verifikasi dokumen.
      */
     public function index(Request $request): View
     {
-        $role = array_key_exists((string) $request->query('peran'), self::ROLES) ? (string) $request->query('peran') : null;
+        $requestedRole = (string) ($request->query('role') ?: $request->query('peran', ''));
+        $role = array_key_exists($requestedRole, self::ROLES) ? $requestedRole : null;
         $onlyPendingDocuments = $request->boolean('dokumen');
         $search = trim((string) $request->query('q', ''));
 
         $users = User::with('dokumenPelanggan')
             ->withCount('transaksi')
-            ->when($role, fn ($query, string $role) => $query->where('role', $role))
-            ->when($onlyPendingDocuments, fn ($query) => $query->whereHas('dokumenPelanggan', fn ($doc) => $doc->where('status_verifikasi', 'menunggu_validasi')))
-            ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner->where('name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%")))
-            ->orderByRaw("CASE role WHEN 'admin' THEN 0 WHEN 'kasir' THEN 1 ELSE 2 END")
-            ->orderBy('name')
+            ->when($role, fn (Builder $query, string $role) => $query->where('role', $role))
+            ->when($onlyPendingDocuments, fn (Builder $query) => $query->whereHas('dokumenPelanggan', fn (Builder $doc) => $doc->where('status_verifikasi', 'menunggu_validasi')))
+            ->when($search !== '', fn (Builder $query) => $query->where(function (Builder $inner) use ($search): void {
+                $inner->where('name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('phone', 'like', "%{$search}%");
+            }))
+            ->orderByDesc('id')
             ->paginate(15)
             ->withQueryString();
 
@@ -54,7 +64,121 @@ class UserController extends Controller
     }
 
     /**
-     * Ubah peran pengguna (admin tidak dapat mengubah perannya sendiri).
+     * Tampilkan form tambah pengguna baru.
+     */
+    public function create(): View
+    {
+        return view('admin.users.create');
+    }
+
+    /**
+     * Simpan akun pengguna baru dan catat ke audit log.
+     */
+    public function store(StoreUserRequest $request): RedirectResponse
+    {
+        $validated = $request->validated();
+
+        $user = new User;
+        $user->fill([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'password' => Hash::make($validated['password']),
+            'phone' => $validated['phone'] ?? null,
+            'city' => $validated['city'] ?? null,
+            'address' => $validated['address'] ?? null,
+            'sim_number' => $validated['sim_number'] ?? null,
+        ]);
+        $user->role = $validated['role'];
+        $user->save();
+
+        $this->activityLog->log(
+            'users',
+            'INSERT',
+            "Membuat akun pengguna baru {$user->email} dengan role {$user->role}.",
+            $request->user()?->id
+        );
+
+        return redirect()
+            ->route('admin.users.index')
+            ->with('success', 'Akun pengguna baru berhasil dibuat.');
+    }
+
+    /**
+     * Tampilkan form ubah data pengguna.
+     */
+    public function edit(int $id): View
+    {
+        $user = User::with('dokumenPelanggan')->findOrFail($id);
+
+        return view('admin.users.edit', compact('user'));
+    }
+
+    /**
+     * Perbarui data pengguna dengan proteksi agar admin tidak menurunkan perannya sendiri.
+     */
+    public function update(UpdateUserRequest $request, int $id): RedirectResponse
+    {
+        $targetUser = User::findOrFail($id);
+        $validated = $request->validated();
+
+        if ($targetUser->id === $request->user()?->id && $validated['role'] !== 'admin') {
+            return back()->with('error', 'Anda tidak dapat menurunkan role akun Admin Anda sendiri.');
+        }
+
+        $targetUser->fill([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'phone' => $validated['phone'] ?? null,
+            'city' => $validated['city'] ?? null,
+            'address' => $validated['address'] ?? null,
+            'sim_number' => $validated['sim_number'] ?? null,
+        ]);
+
+        if (filled($validated['password'] ?? null)) {
+            $targetUser->password = Hash::make((string) $validated['password']);
+        }
+
+        $targetUser->role = $validated['role'];
+        $targetUser->save();
+
+        $this->activityLog->log(
+            'users',
+            'UPDATE',
+            "Memperbarui data pengguna {$targetUser->email} (role: {$targetUser->role}).",
+            $request->user()?->id
+        );
+
+        return redirect()
+            ->route('admin.users.index')
+            ->with('success', 'Data pengguna berhasil diperbarui.');
+    }
+
+    /**
+     * Hapus akun pengguna dengan proteksi agar admin tidak menghapus dirinya sendiri.
+     */
+    public function destroy(Request $request, int $id): RedirectResponse
+    {
+        $targetUser = User::findOrFail($id);
+
+        if ($targetUser->id === $request->user()?->id) {
+            return back()->with('error', 'Anda tidak dapat menghapus akun Anda sendiri yang sedang aktif.');
+        }
+
+        $email = $targetUser->email;
+        $targetUser->delete();
+
+        $this->activityLog->log(
+            'users',
+            'DELETE',
+            "Menghapus akun pengguna {$email}.",
+            $request->user()?->id
+        );
+
+        return back()->with('success', 'Akun pengguna berhasil dihapus.');
+    }
+
+    /**
+     * Ubah peran pengguna secara cepat (kompatibilitas rute legacy).
      */
     public function updateRole(Request $request, int $id): RedirectResponse
     {
@@ -67,20 +191,32 @@ class UserController extends Controller
         $validated = $request->validate(['role' => ['required', Rule::in(array_keys(self::ROLES))]]);
         $previousRole = $user->role;
         $user->forceFill(['role' => $validated['role']])->save();
-        LogActivity::record('users', 'UPDATE', "Mengubah peran {$user->email} dari {$previousRole} menjadi {$validated['role']}.");
+
+        $this->activityLog->log(
+            'users',
+            'UPDATE',
+            "Mengubah peran {$user->email} dari {$previousRole} menjadi {$validated['role']}.",
+            $request->user()?->id
+        );
 
         return back()->with('success', "Peran {$user->name} kini ".self::ROLES[$validated['role']].'.');
     }
 
     /**
-     * Setujui atau tolak dokumen KTP & SIM pelanggan.
+     * Setujui atau tolak dokumen KTP & SIM pelanggan (kompatibilitas rute legacy).
      */
     public function verifyDocument(Request $request, int $id): RedirectResponse
     {
         $validated = $request->validate(['status' => ['required', Rule::in(['disetujui', 'ditolak'])]]);
-        $document = DocumentPelanggan::where('user_id', $id)->firstOrFail();
+        $document = DocumentPelanggan::with('user')->where('user_id', $id)->firstOrFail();
         $document->update(['status_verifikasi' => $validated['status']]);
-        LogActivity::record('document_pelanggan', 'UPDATE', "Dokumen KTP/SIM {$document->user->email} {$validated['status']}.");
+
+        $this->activityLog->log(
+            'document_pelanggan',
+            'UPDATE',
+            "Dokumen KTP/SIM {$document->user->email} {$validated['status']}.",
+            $request->user()?->id
+        );
 
         return back()->with('success', 'Dokumen '.$document->user->name.' '.($validated['status'] === 'disetujui' ? 'disetujui.' : 'ditolak.'));
     }

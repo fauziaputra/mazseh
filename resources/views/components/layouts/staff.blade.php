@@ -39,11 +39,16 @@
                 @if($staff->hasRole('admin'))
                     <span class="workspace-label">ADMIN</span>
                     @foreach([
-                        ['admin.dashboard', 'admin.dashboard', 'chart', 'Ikhtisar', 0],
-                        ['admin.cars.index', 'admin.cars.*', 'car', 'Armada', 0],
-                        ['admin.users.index', 'admin.users.*', 'users', 'Pengguna', $pendingDocumentCount],
-                    ] as [$routeName, $pattern, $icon, $label, $count])
-                        <a href="{{ route($routeName) }}" class="sidebar-link {{ request()->routeIs($pattern) ? 'active' : '' }}" @if(request()->routeIs($pattern)) aria-current="page" @endif>
+                        ['admin.dashboard', ['admin.dashboard'], 'chart', 'Dashboard', 0],
+                        ['admin.mobil.index', ['admin.mobil.*', 'admin.cars.*'], 'car', 'Armada', 0],
+                        ['admin.kategori.index', ['admin.kategori.*'], 'folder', 'Kategori', 0],
+                        ['admin.pemeliharaan.index', ['admin.pemeliharaan.*'], 'wrench', 'Pemeliharaan', 0],
+                        ['admin.users.index', ['admin.users.*'], 'users', 'Pengguna', $pendingDocumentCount],
+                        ['admin.laporan.index', ['admin.laporan.*'], 'receipt', 'Laporan', 0],
+                        ['admin.logs.index', ['admin.logs.*'], 'shield', 'Audit Log', 0],
+                        ['admin.chat-ai.index', ['admin.chat-ai.*'], 'spark', 'Chat AI', 0],
+                    ] as [$routeName, $patterns, $icon, $label, $count])
+                        <a href="{{ route($routeName) }}" class="sidebar-link {{ request()->routeIs(...$patterns) ? 'active' : '' }}" @if(request()->routeIs(...$patterns)) aria-current="page" @endif>
                             <x-icon :name="$icon" />
                             <span>{{ $label }}</span>
                             @if($count > 0)
