@@ -285,8 +285,8 @@ class KasirOperasionalTest extends TestCase
      */
     public function test_kasir_dapat_unggah_ktp_dan_sim_saat_walk_in_dengan_penyimpanan_privat(): void
     {
-        Storage::fake('local');
-        Storage::fake('public');
+        $localDisk = Storage::fake('local');
+        $publicDisk = Storage::fake('public');
 
         $kasir = User::factory()->create(['role' => 'kasir']);
         $car = $this->createCar(['harga_sewa' => 350000, 'versi' => 4]);
@@ -314,7 +314,7 @@ class KasirOperasionalTest extends TestCase
             'verifikasi_dokumen' => 1,
         ])->assertSessionHasErrors('mobil');
 
-        $this->assertSame([], Storage::disk('local')->allFiles());
+        $this->assertSame([], $localDisk->allFiles());
         $this->assertDatabaseMissing('users', ['email' => $staleEmail]);
 
         // 2. Walk-in dengan KTP + SIM lengkap dan verifikasi_dokumen aktif -> langsung disetujui di disk privat
@@ -343,9 +343,9 @@ class KasirOperasionalTest extends TestCase
         $approvedDoc = $approvedCustomer->dokumenPelanggan;
         $this->assertNotNull($approvedDoc);
         $this->assertSame('disetujui', $approvedDoc->status_verifikasi);
-        Storage::disk('local')->assertExists($approvedDoc->file_ktp);
-        Storage::disk('local')->assertExists($approvedDoc->file_sim);
-        $this->assertSame([], Storage::disk('public')->allFiles());
+        $localDisk->assertExists($approvedDoc->file_ktp);
+        $localDisk->assertExists($approvedDoc->file_sim);
+        $this->assertSame([], $publicDisk->allFiles());
         $this->actingAs($kasir)->get(route('files.document', [$approvedCustomer->id, 'ktp']))->assertOk();
         $this->actingAs($kasir)->get(route('files.document', [$approvedCustomer->id, 'sim']))->assertOk();
 
