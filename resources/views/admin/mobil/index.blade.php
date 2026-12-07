@@ -21,6 +21,13 @@
         </a>
     </div>
 
+    @if($errors->any())
+        <div class="notice error error-summary" role="alert">
+            <x-icon name="info" />
+            <span>{{ $errors->first() }}</span>
+        </div>
+    @endif
+
     <section class="table-panel">
         <search>
             <form class="table-tools" action="{{ route('admin.mobil.index') }}" method="GET" aria-label="Filter dan cari armada">

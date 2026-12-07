@@ -5,7 +5,9 @@ namespace Database\Seeders;
 use App\Models\DocumentPelanggan;
 use App\Models\KatalogMobil;
 use App\Models\KategoriMobil;
+use App\Models\LogActivity;
 use App\Models\Pembayaran;
+use App\Models\Pemeliharaan;
 use App\Models\SesiChatAi;
 use App\Models\Transaksi;
 use App\Models\User;
@@ -28,50 +30,50 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Admin MAZSEH',
                 'password' => Hash::make('mazseh123'),
-                'role' => 'admin',
                 'phone' => '080000000003',
                 'city' => 'Klaten',
                 'address' => 'Kantor Pusat MAZSEH, Klaten',
             ]
         );
+        $admin->forceFill(['role' => 'admin'])->save();
 
         $kasir = User::updateOrCreate(
             ['email' => 'kasir@mazseh.demo'],
             [
                 'name' => 'Kasir Contoh',
                 'password' => Hash::make('mazseh123'),
-                'role' => 'kasir',
                 'phone' => '080000000002',
                 'city' => 'Klaten',
                 'address' => 'Pool MAZSEH Cabang Pemuda, Klaten',
             ]
         );
+        $kasir->forceFill(['role' => 'kasir'])->save();
 
         $pelanggan = User::updateOrCreate(
             ['email' => 'pelanggan@mazseh.demo'],
             [
                 'name' => 'Pelanggan Contoh',
                 'password' => Hash::make('mazseh123'),
-                'role' => 'pelanggan',
                 'phone' => '081234567890',
                 'city' => 'Klaten',
                 'address' => 'Jl. Pemuda No. 45, Klaten',
                 'sim_number' => 'SIM-A-33740123456',
             ]
         );
+        $pelanggan->forceFill(['role' => 'pelanggan'])->save();
 
         // Akun cadangan agar login budi / email umum tetap bekerja
-        User::updateOrCreate(
+        $budi = User::updateOrCreate(
             ['email' => 'budi@gmail.com'],
             [
                 'name' => 'Budi Pelanggan',
                 'password' => Hash::make('mazseh123'),
-                'role' => 'pelanggan',
                 'phone' => '081298765432',
                 'city' => 'Klaten',
                 'address' => 'Jl. Merbabu No. 12, Klaten',
             ]
         );
+        $budi->forceFill(['role' => 'pelanggan'])->save();
 
         // 2. Kategori Kendaraan
         $kategoriMap = [];
@@ -206,6 +208,16 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
+        DocumentPelanggan::updateOrCreate(
+            ['user_id' => $budi->id],
+            [
+                'file_ktp' => '/assets/sample-ktp.jpg',
+                'file_sim' => '/assets/sample-sim.jpg',
+                'status_verifikasi' => 'menunggu_validasi',
+                'catatan_verifikasi' => null,
+            ]
+        );
+
         // 5. Contoh Transaksi & Pembayaran Awal
         if (isset($carsMap['avanza'])) {
             $t1 = Transaksi::updateOrCreate(
@@ -275,7 +287,62 @@ class DatabaseSeeder extends Seeder
             );
         }
 
-        // 6. Sesi Chat AI Awal
+        // Transaksi batal yang menunggu proses refund (MZS-1026)
+        if (isset($carsMap['fortuner'])) {
+            $t3 = Transaksi::updateOrCreate(
+                ['kode_booking' => 'MZS-1026'],
+                [
+                    'user_id' => $budi->id,
+                    'id_mobil' => $carsMap['fortuner'],
+                    'tanggal_mulai' => now()->addDays(5)->format('Y-m-d'),
+                    'tanggal_selesai' => now()->addDays(7)->format('Y-m-d'),
+                    'waktu_ambil' => '09:00',
+                    'metode_pengambilan' => 'Ambil di pool MAZSEH',
+                    'opsi_pengemudi' => 'Lepas kunci',
+                    'total_harga' => 1700000.00,
+                    'status_pesanan' => 'dibatalkan',
+                    'alasan_batal' => 'Perubahan jadwal mendadak dari kantor.',
+                    'titik_jemput' => 'Pool MAZSEH Klaten, Jl. Pemuda No. 88',
+                    'latitude' => '-6.974300',
+                    'longitude' => '110.418400',
+                    'catatan' => 'Pengajuan pembatalan sebelum jadwal pengambilan.',
+                    'waktu_pesan' => now()->subDays(4),
+                ]
+            );
+
+            Pembayaran::updateOrCreate(
+                ['id_transaksi' => $t3->id_transaksi],
+                [
+                    'kasir_id' => $kasir->id,
+                    'jumlah_bayar' => 1700000.00,
+                    'status_pembayaran' => 'lunas',
+                    'jumlah_refund' => 0,
+                    'status_refund' => 'menunggu_proses',
+                    'metode_pembayaran' => 'Transfer bank',
+                    'referensi_pembayaran' => 'TRX-SAMPLE-003',
+                    'waktu_bayar' => now()->subDays(4)->addMinutes(20),
+                    'waktu_verifikasi' => now()->subDays(4)->addMinutes(45),
+                ]
+            );
+        }
+
+        // 6. Catatan Pemeliharaan Armada (Camry berstatus maintenance)
+        if (isset($carsMap['camry'])) {
+            Pemeliharaan::updateOrCreate(
+                [
+                    'id_mobil' => $carsMap['camry'],
+                    'jenis_perawatan' => 'Servis Berkala 20.000 KM & Kalibrasi Hybrid',
+                ],
+                [
+                    'tanggal_masuk' => now()->subDays(2)->format('Y-m-d'),
+                    'tanggal_selesai' => null,
+                    'total_biaya' => 1450000.00,
+                    'keterangan_bengkel' => 'Auto2000 Klaten - menunggu suku cadang filter udara.',
+                ]
+            );
+        }
+
+        // 7. Sesi Chat AI Awal
         SesiChatAi::firstOrCreate(
             ['pesan_pelanggan' => 'Halo, apakah Toyota Fortuner tersedia untuk tanggal sewa besok?'],
             [
@@ -283,6 +350,33 @@ class DatabaseSeeder extends Seeder
                 'balasan_ai' => 'Halo! Toyota Fortuner berkapasitas 7 penumpang dengan bahan bakar Diesel tersedia untuk pemesanan. Tarif mulai dari Rp850.000/hari.',
                 'status_sesi' => 'diselesaikan_ai',
                 'waktu_sesi' => now()->subDays(1),
+            ]
+        );
+
+        // 8. Contoh Log Aktivitas Awal
+        LogActivity::firstOrCreate(
+            [
+                'user_id' => $admin->id,
+                'tabel_terdampak' => 'katalog_mobil',
+                'jenis_aksi' => 'INSERT',
+                'keterangan' => 'Inisialisasi katalog 6 unit armada awal MAZSEH.',
+            ],
+            [
+                'ip_address' => '127.0.0.1',
+                'waktu_kejadian' => now()->subDays(5),
+            ]
+        );
+
+        LogActivity::firstOrCreate(
+            [
+                'user_id' => $kasir->id,
+                'tabel_terdampak' => 'pembayaran',
+                'jenis_aksi' => 'UPDATE',
+                'keterangan' => 'Menyetujui pembayaran transaksi MZS-1027 sebesar Rp1.300.000.',
+            ],
+            [
+                'ip_address' => '127.0.0.1',
+                'waktu_kejadian' => now()->subDays(3)->addMinutes(40),
             ]
         );
     }

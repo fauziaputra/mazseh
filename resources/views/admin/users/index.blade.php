@@ -10,12 +10,19 @@
         </a>
     </div>
 
+    @if($errors->any())
+        <div class="notice error error-summary" role="alert">
+            <x-icon name="info" />
+            <span>{{ $errors->first() }}</span>
+        </div>
+    @endif
+
     <nav class="category-tabs" aria-label="Filter peran pengguna">
-        <a href="{{ route('admin.users.index') }}" class="chip {{ ! $role && ! $onlyPendingDocuments ? 'active' : '' }}"><span>Semua</span></a>
+        <a href="{{ route('admin.users.index') }}" class="chip {{ ! $role && ! $onlyPendingDocuments ? 'active' : '' }}" @if(! $role && ! $onlyPendingDocuments) aria-current="page" @endif><span>Semua</span></a>
         @foreach($roles as $key => $label)
-            <a href="{{ route('admin.users.index', ['role' => $key]) }}" class="chip {{ $role === $key ? 'active' : '' }}"><span>{{ $label }}</span></a>
+            <a href="{{ route('admin.users.index', ['role' => $key]) }}" class="chip {{ $role === $key ? 'active' : '' }}" @if($role === $key) aria-current="page" @endif><span>{{ $label }}</span></a>
         @endforeach
-        <a href="{{ route('admin.users.index', ['dokumen' => 1]) }}" class="chip {{ $onlyPendingDocuments ? 'active' : '' }}">
+        <a href="{{ route('admin.users.index', ['dokumen' => 1]) }}" class="chip {{ $onlyPendingDocuments ? 'active' : '' }}" @if($onlyPendingDocuments) aria-current="page" @endif>
             <span>Dokumen menunggu</span>
             <span class="chip-count">{{ $pendingDocumentCount }}</span>
         </a>
