@@ -181,6 +181,7 @@ Route::middleware(['auth', 'role:kasir,admin'])
         Route::get('/transaksi/{id}', [KasirTransaksiController::class, 'show'])->whereNumber('id')->name('transaksi.show');
         Route::post('/transaksi/{id}/serah-terima', [KasirTransaksiController::class, 'handover'])->whereNumber('id')->name('transaksi.handover');
         Route::post('/transaksi/{id}/pengembalian', [KasirTransaksiController::class, 'returnUnit'])->whereNumber('id')->name('transaksi.return');
+        Route::post('/transaksi/{id}/reschedule', [KasirTransaksiController::class, 'reschedule'])->whereNumber('id')->name('transaksi.reschedule');
         Route::post('/transaksi/{id}/batal', [KasirTransaksiController::class, 'cancel'])->whereNumber('id')->name('transaksi.cancel');
         Route::get('/transaksi/{id}/kuitansi', [KasirTransaksiController::class, 'receipt'])->whereNumber('id')->name('transaksi.receipt');
 

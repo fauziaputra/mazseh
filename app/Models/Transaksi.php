@@ -12,6 +12,11 @@ class Transaksi extends Model
 {
     use HasFactory;
 
+    /**
+     * Batas maksimal perubahan jadwal (reschedule) per kode booking.
+     */
+    public const MAX_RESCHEDULE_COUNT = 2;
+
     protected $table = 'transaksi';
 
     protected $primaryKey = 'id_transaksi';
@@ -25,6 +30,7 @@ class Transaksi extends Model
         'tanggal_selesai',
         'total_harga',
         'status_pesanan',
+        'reschedule_count',
         'alasan_batal',
         'latitude',
         'longitude',
@@ -44,6 +50,7 @@ class Transaksi extends Model
             'tanggal_selesai' => 'date',
             'waktu_pesan' => 'datetime',
             'total_harga' => 'decimal:2',
+            'reschedule_count' => 'integer',
         ];
     }
 
@@ -123,5 +130,31 @@ class Transaksi extends Model
             'dibatalkan' => 'red',
             default => 'blue',
         };
+    }
+
+    /**
+     * Cek apakah transaksi memenuhi syarat untuk diubah jadwalnya (reschedule).
+     */
+    public function canBeRescheduled(): bool
+    {
+        return $this->status_pesanan === 'dikonfirmasi'
+            && $this->pembayaran?->isPaid() === true
+            && $this->pembayaran?->status_refund !== 'menunggu_proses'
+            && (int) $this->reschedule_count < self::MAX_RESCHEDULE_COUNT;
+    }
+
+    /**
+     * Cek apakah jadwal pengambilan unit tinggal kurang dari 24 jam dari sekarang.
+     */
+    public function isWithinTwentyFourHoursOfPickup(): bool
+    {
+        if (! $this->tanggal_mulai) {
+            return false;
+        }
+
+        $pickupTime = trim((string) ($this->waktu_ambil ?: '09:00'));
+        $pickupAt = Carbon::parse($this->tanggal_mulai->format('Y-m-d').' '.$pickupTime);
+
+        return now()->diffInHours($pickupAt, false) < 24;
     }
 }

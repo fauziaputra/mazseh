@@ -108,11 +108,43 @@ class Pembayaran extends Model
     }
 
     /**
-     * Nominal yang benar-benar sudah diterima (hanya dihitung bila lunas).
+     * Nominal bersih yang benar-benar sudah diterima (lunas dikurangi refund selesai).
      */
     public function getAmountReceivedAttribute(): float
     {
-        return $this->isPaid() ? (float) $this->jumlah_bayar : 0.0;
+        if (! $this->isPaid()) {
+            return 0.0;
+        }
+
+        $refunded = $this->status_refund === 'selesai' ? (float) $this->jumlah_refund : 0.0;
+
+        return max(0.0, (float) $this->jumlah_bayar - $refunded);
+    }
+
+    /**
+     * Hitung sisa nominal hak refund sesuai status pesanan (pembatalan atau selisih reschedule).
+     */
+    public function getRemainingRefundableAmountAttribute(): float
+    {
+        $netHeld = max(0.0, (float) $this->jumlah_bayar - (float) $this->jumlah_refund);
+
+        if ($this->transaksi && $this->transaksi->status_pesanan !== 'dibatalkan') {
+            return max(0.0, $netHeld - (float) $this->transaksi->total_harga);
+        }
+
+        return $netHeld;
+    }
+
+    /**
+     * Label alasan refund untuk ditampilkan pada antrean refund kasir.
+     */
+    public function getRefundReasonLabelAttribute(): string
+    {
+        if ($this->transaksi?->status_pesanan === 'dibatalkan') {
+            return 'Pembatalan Pesanan';
+        }
+
+        return 'Selisih Reschedule';
     }
 
     /**

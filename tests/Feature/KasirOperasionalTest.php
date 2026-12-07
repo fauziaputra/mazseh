@@ -9,6 +9,7 @@ use App\Models\LogActivity;
 use App\Models\Pembayaran;
 use App\Models\Transaksi;
 use App\Models\User;
+use App\Services\LaporanService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
@@ -62,6 +63,7 @@ class KasirOperasionalTest extends TestCase
             [route('kasir.transaksi.store'), []],
             [route('kasir.transaksi.handover', $order->id_transaksi), []],
             [route('kasir.transaksi.return', $order->id_transaksi), []],
+            [route('kasir.transaksi.reschedule', $order->id_transaksi), []],
             [route('kasir.transaksi.cancel', $order->id_transaksi), ['alasan_batal' => 'Batal']],
             [route('kasir.refund.process', $order->pembayaran->id_pembayaran), ['jumlah_refund' => 100000]],
             [route('kasir.dokumen.verify', $dokumen->id_dokumen), ['status_verifikasi' => 'disetujui']],
@@ -513,6 +515,415 @@ class KasirOperasionalTest extends TestCase
                 ->where('keterangan', "Verifikasi dokumen pelanggan {$customer->name}: disetujui")
                 ->exists()
         );
+    }
+
+    /**
+     * Kasir dapat reschedule durasi tetap (termasuk overlap diri sendiri), menolak bentrok unit lain, status tidak valid, dan pelanggan (403).
+     */
+    public function test_kasir_dapat_reschedule_durasi_tetap_dan_menolak_bentrok_atau_status_tidak_valid(): void
+    {
+        $kasir = User::factory()->create(['role' => 'kasir']);
+        $pelanggan = User::factory()->create(['role' => 'pelanggan', 'phone' => '081200009911']);
+        $otherCustomer = User::factory()->create(['role' => 'pelanggan', 'phone' => '081200009912']);
+        $car = $this->createCar(['merk_model' => 'Toyota Agya Reschedule', 'harga_sewa' => 250000, 'versi' => 2]);
+
+        $start = now()->addDays(5)->toDateString();
+        $end = now()->addDays(8)->toDateString();
+
+        $order = Transaksi::create([
+            'user_id' => $pelanggan->id,
+            'id_mobil' => $car->id_mobil,
+            'kode_booking' => 'MZS-RS1'.Str::upper(Str::random(4)),
+            'tanggal_mulai' => $start,
+            'tanggal_selesai' => $end,
+            'waktu_ambil' => '09:00',
+            'metode_pengambilan' => 'Ambil di pool MAZSEH',
+            'opsi_pengemudi' => 'Lepas kunci',
+            'total_harga' => 750000,
+            'status_pesanan' => 'dikonfirmasi',
+            'titik_jemput' => 'Pool MAZSEH Klaten',
+            'waktu_pesan' => now(),
+        ]);
+
+        Pembayaran::create([
+            'id_transaksi' => $order->id_transaksi,
+            'kasir_id' => $kasir->id,
+            'jumlah_bayar' => 750000,
+            'status_pembayaran' => 'lunas',
+            'metode_pembayaran' => 'Transfer bank',
+            'referensi_pembayaran' => 'REF-RS1-'.Str::upper(Str::random(4)),
+            'waktu_bayar' => now()->subHour(),
+            'waktu_verifikasi' => now()->subMinutes(30),
+        ]);
+
+        // Pelanggan dilarang mengakses endpoint reschedule kasir (403)
+        $this->actingAs($pelanggan)->post(route('kasir.transaksi.reschedule', $order->id_transaksi), [
+            'start' => now()->addDays(6)->toDateString(),
+            'end' => now()->addDays(9)->toDateString(),
+            'waktu_ambil' => '10:00',
+            'alasan_reschedule' => 'Coba ubah sendiri',
+        ])->assertForbidden();
+
+        // Versi mobil usang ditolak oleh Optimistic Locking
+        $this->actingAs($kasir)->post(route('kasir.transaksi.reschedule', $order->id_transaksi), [
+            'start' => now()->addDays(6)->toDateString(),
+            'end' => now()->addDays(9)->toDateString(),
+            'waktu_ambil' => '10:00',
+            'alasan_reschedule' => 'Uji versi usang',
+            'versi' => 1,
+        ])->assertSessionHasErrors('mobil');
+
+        // Geser tanggal bertumpuk dengan jadwal dirinya sendiri (durasi tetap 3 hari) -> BERHASIL
+        $shiftedStart = now()->addDays(6)->toDateString();
+        $shiftedEnd = now()->addDays(9)->toDateString();
+
+        $this->actingAs($kasir)->post(route('kasir.transaksi.reschedule', $order->id_transaksi), [
+            'start' => $shiftedStart,
+            'end' => $shiftedEnd,
+            'waktu_ambil' => '11:00',
+            'alasan_reschedule' => 'Pelanggan geser keberangkatan 1 hari.',
+            'versi' => 2,
+        ])
+            ->assertRedirect(route('kasir.transaksi.show', $order->id_transaksi))
+            ->assertSessionHas('success');
+
+        $order->refresh();
+        $payment = $order->pembayaran->fresh();
+        $this->assertSame($shiftedStart, $order->tanggal_mulai->toDateString());
+        $this->assertSame($shiftedEnd, $order->tanggal_selesai->toDateString());
+        $this->assertSame('11:00', $order->waktu_ambil);
+        $this->assertSame(1, $order->reschedule_count);
+        $this->assertSame(750000.0, (float) $order->total_harga);
+        $this->assertSame(750000.0, (float) $payment->jumlah_bayar);
+        $this->assertSame('tidak_ada', $payment->status_refund);
+        $this->assertSame(3, $car->fresh()->versi);
+        $this->assertStringContainsString('[Reschedule #1', (string) $order->catatan);
+        $this->assertStringContainsString('Pelanggan geser keberangkatan 1 hari.', (string) $order->catatan);
+        $this->assertTrue(
+            LogActivity::where('user_id', $kasir->id)
+                ->where('tabel_terdampak', 'transaksi')
+                ->where('jenis_aksi', 'UPDATE')
+                ->where('keterangan', 'like', "%Reschedule pesanan {$order->kode_booking}%")
+                ->exists()
+        );
+
+        // Buat pesanan pelanggan lain pada mobil yang sama di +12..+15
+        Transaksi::create([
+            'user_id' => $otherCustomer->id,
+            'id_mobil' => $car->id_mobil,
+            'kode_booking' => 'MZS-CLASH'.Str::upper(Str::random(3)),
+            'tanggal_mulai' => now()->addDays(12)->toDateString(),
+            'tanggal_selesai' => now()->addDays(15)->toDateString(),
+            'waktu_ambil' => '09:00',
+            'metode_pengambilan' => 'Ambil di pool MAZSEH',
+            'opsi_pengemudi' => 'Lepas kunci',
+            'total_harga' => 750000,
+            'status_pesanan' => 'dikonfirmasi',
+            'titik_jemput' => 'Pool MAZSEH Klaten',
+            'waktu_pesan' => now(),
+        ]);
+
+        // Reschedule ke tanggal yang bentrok dengan pelanggan lain -> gagal validasi pada start
+        $this->actingAs($kasir)->post(route('kasir.transaksi.reschedule', $order->id_transaksi), [
+            'start' => now()->addDays(13)->toDateString(),
+            'end' => now()->addDays(16)->toDateString(),
+            'waktu_ambil' => '09:00',
+            'alasan_reschedule' => 'Coba geser ke tanggal bentrok',
+            'versi' => 3,
+        ])->assertSessionHasErrors('start');
+
+        // Pesanan berstatus menunggu_pembayaran tidak boleh di-reschedule
+        [, $pendingOrder] = $this->createOrderWithPayment(statusPesanan: 'menunggu_pembayaran', statusPembayaran: 'pending');
+        $this->actingAs($kasir)->post(route('kasir.transaksi.reschedule', $pendingOrder->id_transaksi), [
+            'start' => now()->addDays(10)->toDateString(),
+            'end' => now()->addDays(12)->toDateString(),
+            'waktu_ambil' => '10:00',
+            'alasan_reschedule' => 'Uji pesanan pending',
+        ])->assertSessionHasErrors('transaksi');
+
+        // Pesanan berstatus sedang_disewa tidak boleh di-reschedule
+        [, $rentedOrder] = $this->createOrderWithPayment(statusPesanan: 'sedang_disewa', statusPembayaran: 'lunas');
+        $this->actingAs($kasir)->post(route('kasir.transaksi.reschedule', $rentedOrder->id_transaksi), [
+            'start' => now()->addDays(10)->toDateString(),
+            'end' => now()->addDays(12)->toDateString(),
+            'waktu_ambil' => '10:00',
+            'alasan_reschedule' => 'Uji pesanan sedang disewa',
+        ])->assertSessionHasErrors('transaksi');
+    }
+
+    /**
+     * Kasir dapat reschedule kurang hari, memproses refund selisih, memverifikasi laporan bersih, lalu membatalkan penuh hingga sisa refund lunas.
+     */
+    public function test_kasir_dapat_reschedule_kurang_hari_dan_memproses_refund_selisih_hingga_batal_penuh(): void
+    {
+        $kasir = User::factory()->create(['role' => 'kasir']);
+        $pelanggan = User::factory()->create(['role' => 'pelanggan', 'phone' => '081200009922']);
+        $car = $this->createCar(['merk_model' => 'Toyota Agya Refund', 'harga_sewa' => 250000, 'versi' => 1]);
+        $laporanService = app(LaporanService::class);
+
+        $beforeSummary = $laporanService->getFinancialSummary();
+
+        // Awal: 3 hari x Rp250.000 = Rp750.000 (lunas)
+        $order = Transaksi::create([
+            'user_id' => $pelanggan->id,
+            'id_mobil' => $car->id_mobil,
+            'kode_booking' => 'MZS-RS2'.Str::upper(Str::random(4)),
+            'tanggal_mulai' => now()->addDays(5)->toDateString(),
+            'tanggal_selesai' => now()->addDays(8)->toDateString(),
+            'waktu_ambil' => '09:00',
+            'metode_pengambilan' => 'Ambil di pool MAZSEH',
+            'opsi_pengemudi' => 'Lepas kunci',
+            'total_harga' => 750000,
+            'status_pesanan' => 'dikonfirmasi',
+            'titik_jemput' => 'Pool MAZSEH Klaten',
+            'waktu_pesan' => now(),
+        ]);
+
+        $payment = Pembayaran::create([
+            'id_transaksi' => $order->id_transaksi,
+            'kasir_id' => $kasir->id,
+            'jumlah_bayar' => 750000,
+            'status_pembayaran' => 'lunas',
+            'metode_pembayaran' => 'Transfer bank',
+            'referensi_pembayaran' => 'REF-RS2-'.Str::upper(Str::random(4)),
+            'waktu_bayar' => now(),
+            'waktu_verifikasi' => now(),
+        ]);
+
+        // Reschedule jadi 2 hari (Rp500.000) -> kelebihan bayar Rp250.000 masuk antrean refund
+        $this->actingAs($kasir)->post(route('kasir.transaksi.reschedule', $order->id_transaksi), [
+            'start' => now()->addDays(6)->toDateString(),
+            'end' => now()->addDays(8)->toDateString(),
+            'waktu_ambil' => '09:00',
+            'alasan_reschedule' => 'Durasi sewa dipersingkat menjadi 2 hari.',
+            'versi' => 1,
+        ])
+            ->assertRedirect(route('kasir.transaksi.show', $order->id_transaksi))
+            ->assertSessionHas('success');
+
+        $order->refresh();
+        $payment->refresh();
+        $payment->load('transaksi');
+
+        $this->assertSame(500000.0, (float) $order->total_harga);
+        $this->assertSame(750000.0, (float) $payment->jumlah_bayar);
+        $this->assertSame('menunggu_proses', $payment->status_refund);
+        $this->assertSame(250000.0, $payment->remaining_refundable_amount);
+        $this->assertSame('Selisih Reschedule', $payment->refund_reason_label);
+        $this->assertFalse($order->canBeRescheduled());
+
+        // Halaman refund menampilkan label Selisih Reschedule dan maks refund Rp250.000
+        $this->actingAs($kasir)->get(route('kasir.refund.index', ['status_refund' => 'menunggu_proses']))
+            ->assertOk()
+            ->assertSee($order->kode_booking)
+            ->assertSee('Selisih Reschedule')
+            ->assertSee('Maks. refund: Rp250.000');
+
+        // Coba reschedule lagi saat status_refund menunggu_proses -> ditolak
+        $this->actingAs($kasir)->post(route('kasir.transaksi.reschedule', $order->id_transaksi), [
+            'start' => now()->addDays(7)->toDateString(),
+            'end' => now()->addDays(9)->toDateString(),
+            'waktu_ambil' => '10:00',
+            'alasan_reschedule' => 'Coba reschedule saat refund menggantung',
+        ])->assertSessionHasErrors('transaksi');
+
+        // Proses refund melebihi selisih (Rp300.000) -> ditolak
+        $this->actingAs($kasir)->post(route('kasir.refund.process', $payment->id_pembayaran), [
+            'jumlah_refund' => 300000,
+        ])->assertSessionHasErrors('jumlah_refund');
+
+        // Proses refund selisih Rp250.000 -> selesai
+        $this->actingAs($kasir)->post(route('kasir.refund.process', $payment->id_pembayaran), [
+            'jumlah_refund' => 250000,
+            'catatan' => 'Refund selisih reschedule 1 hari',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $payment->refresh();
+        $this->assertSame('selesai', $payment->status_refund);
+        $this->assertSame(250000.0, (float) $payment->jumlah_refund);
+        $this->assertSame(500000.0, $payment->amount_received);
+
+        // LaporanService::getFinancialSummary() -> pendapatan_bersih bertambah tepat Rp500.000
+        $afterRescheduleRefundSummary = $laporanService->getFinancialSummary();
+        $this->assertSame(
+            500000.0,
+            round($afterRescheduleRefundSummary['pendapatan_bersih'] - $beforeSummary['pendapatan_bersih'], 2)
+        );
+
+        // Batalkan pesanan -> status_refund kembali menunggu_proses dengan sisa hak refund Rp500.000
+        $this->actingAs($kasir)->post(route('kasir.transaksi.cancel', $order->id_transaksi), [
+            'alasan_batal' => 'Pelanggan batal total setelah reschedule.',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $order->refresh();
+        $payment->refresh();
+        $payment->load('transaksi');
+        $this->assertSame('dibatalkan', $order->status_pesanan);
+        $this->assertSame('menunggu_proses', $payment->status_refund);
+        $this->assertSame(500000.0, $payment->remaining_refundable_amount);
+        $this->assertSame('Pembatalan Pesanan', $payment->refund_reason_label);
+
+        // Proses sisa refund Rp500.000 -> total jumlah_refund terakumulasi jadi Rp750.000
+        $this->actingAs($kasir)->post(route('kasir.refund.process', $payment->id_pembayaran), [
+            'jumlah_refund' => 500000,
+            'catatan' => 'Refund penuh sisa pembayaran',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $payment->refresh();
+        $this->assertSame('selesai', $payment->status_refund);
+        $this->assertSame(750000.0, (float) $payment->jumlah_refund);
+        $this->assertSame(0.0, $payment->amount_received);
+
+        $afterFullRefundSummary = $laporanService->getFinancialSummary();
+        $this->assertSame(
+            0.0,
+            round($afterFullRefundSummary['pendapatan_bersih'] - $beforeSummary['pendapatan_bersih'], 2)
+        );
+    }
+
+    /**
+     * Kasir dapat reschedule tambah hari (wajib konfirmasi selisih), ditolak jika jadwal identik, dan dibatasi maksimal 2 kali.
+     */
+    public function test_kasir_dapat_reschedule_tambah_hari_dan_batas_maksimal_dua_kali(): void
+    {
+        $kasir = User::factory()->create(['role' => 'kasir']);
+        $pelanggan = User::factory()->create(['role' => 'pelanggan', 'phone' => '081200009933']);
+        $car = $this->createCar(['merk_model' => 'Toyota Agya Tambah Hari', 'harga_sewa' => 250000, 'versi' => 5]);
+
+        $initialStart = now()->addDays(5)->toDateString();
+        $initialEnd = now()->addDays(7)->toDateString();
+
+        // Awal: 2 hari x Rp250.000 = Rp500.000 (lunas)
+        $order = Transaksi::create([
+            'user_id' => $pelanggan->id,
+            'id_mobil' => $car->id_mobil,
+            'kode_booking' => 'MZS-RS3'.Str::upper(Str::random(4)),
+            'tanggal_mulai' => $initialStart,
+            'tanggal_selesai' => $initialEnd,
+            'waktu_ambil' => '09:00',
+            'metode_pengambilan' => 'Ambil di pool MAZSEH',
+            'opsi_pengemudi' => 'Lepas kunci',
+            'total_harga' => 500000,
+            'status_pesanan' => 'dikonfirmasi',
+            'titik_jemput' => 'Pool MAZSEH Klaten',
+            'waktu_pesan' => now(),
+        ]);
+
+        Pembayaran::create([
+            'id_transaksi' => $order->id_transaksi,
+            'kasir_id' => $kasir->id,
+            'jumlah_bayar' => 500000,
+            'status_pembayaran' => 'lunas',
+            'metode_pembayaran' => 'Tunai di kasir',
+            'referensi_pembayaran' => 'REF-RS3-'.Str::upper(Str::random(4)),
+            'waktu_bayar' => now()->subHour(),
+            'waktu_verifikasi' => now()->subHour(),
+        ]);
+
+        // Jadwal & jam sama persis ditolak dan tidak menambah reschedule_count
+        $this->actingAs($kasir)->post(route('kasir.transaksi.reschedule', $order->id_transaksi), [
+            'start' => $initialStart,
+            'end' => $initialEnd,
+            'waktu_ambil' => '09:00',
+            'alasan_reschedule' => 'Tidak ada perubahan jadwal',
+            'versi' => 5,
+        ])->assertSessionHasErrors('start');
+
+        $this->assertSame(0, $order->fresh()->reschedule_count);
+
+        // Reschedule #1 tambah hari (2 -> 4 hari = Rp1.000.000) TANPA konfirmasi_bayar_selisih -> ditolak
+        $this->actingAs($kasir)->post(route('kasir.transaksi.reschedule', $order->id_transaksi), [
+            'start' => $initialStart,
+            'end' => now()->addDays(9)->toDateString(),
+            'waktu_ambil' => '09:00',
+            'alasan_reschedule' => 'Tambah 2 hari sewa',
+            'versi' => 5,
+        ])->assertSessionHasErrors('konfirmasi_bayar_selisih');
+
+        $this->assertSame(0, $order->fresh()->reschedule_count);
+
+        // Reschedule #1 tambah hari DENGAN konfirmasi_bayar_selisih => 1 -> BERHASIL
+        $this->actingAs($kasir)->post(route('kasir.transaksi.reschedule', $order->id_transaksi), [
+            'start' => $initialStart,
+            'end' => now()->addDays(9)->toDateString(),
+            'waktu_ambil' => '09:00',
+            'alasan_reschedule' => 'Tambah 2 hari sewa dan sudah bayar tunai di kasir.',
+            'konfirmasi_bayar_selisih' => 1,
+            'versi' => 5,
+        ])
+            ->assertRedirect(route('kasir.transaksi.show', $order->id_transaksi))
+            ->assertSessionHas('success');
+
+        $order->refresh();
+        $payment = $order->pembayaran->fresh();
+        $this->assertSame(1000000.0, (float) $order->total_harga);
+        $this->assertSame(1000000.0, (float) $payment->jumlah_bayar);
+        $this->assertSame(1000000.0, $payment->amount_received);
+        $this->assertSame(1, $order->reschedule_count);
+
+        // Reschedule #2 (geser tanggal tetap 4 hari) -> BERHASIL
+        $this->actingAs($kasir)->post(route('kasir.transaksi.reschedule', $order->id_transaksi), [
+            'start' => now()->addDays(6)->toDateString(),
+            'end' => now()->addDays(10)->toDateString(),
+            'waktu_ambil' => '10:30',
+            'alasan_reschedule' => 'Geser jadwal kedua kali.',
+            'versi' => 6,
+        ])
+            ->assertRedirect(route('kasir.transaksi.show', $order->id_transaksi))
+            ->assertSessionHas('success');
+
+        $order->refresh();
+        $this->assertSame(2, $order->reschedule_count);
+        $this->assertFalse($order->canBeRescheduled());
+
+        // Halaman detail menampilkan pesan batas maksimal 2x tercapai
+        $this->actingAs($kasir)->get(route('kasir.transaksi.show', $order->id_transaksi))
+            ->assertOk()
+            ->assertSee('Ubah jadwal digunakan: 2/2 kali')
+            ->assertSee('Batas maksimal 2x ubah jadwal');
+
+        // Reschedule #3 -> ditolak karena batas maksimal 2 kali sudah tercapai
+        $this->actingAs($kasir)->post(route('kasir.transaksi.reschedule', $order->id_transaksi), [
+            'start' => now()->addDays(7)->toDateString(),
+            'end' => now()->addDays(11)->toDateString(),
+            'waktu_ambil' => '10:30',
+            'alasan_reschedule' => 'Coba ubah jadwal ketiga kali.',
+            'versi' => 7,
+        ])->assertSessionHasErrors('transaksi');
+
+        $this->assertSame(2, $order->fresh()->reschedule_count);
+
+        // Uji peringatan visual < 24 jam pada halaman detail kasir
+        $soonPickup = now()->addHours(12);
+        $urgentOrder = Transaksi::create([
+            'user_id' => $pelanggan->id,
+            'id_mobil' => $car->id_mobil,
+            'kode_booking' => 'MZS-24H'.Str::upper(Str::random(4)),
+            'tanggal_mulai' => $soonPickup->toDateString(),
+            'tanggal_selesai' => $soonPickup->copy()->addDays(2)->toDateString(),
+            'waktu_ambil' => $soonPickup->format('H:i'),
+            'metode_pengambilan' => 'Ambil di pool MAZSEH',
+            'opsi_pengemudi' => 'Lepas kunci',
+            'total_harga' => 500000,
+            'status_pesanan' => 'dikonfirmasi',
+            'titik_jemput' => 'Pool MAZSEH Klaten',
+            'waktu_pesan' => now(),
+        ]);
+
+        Pembayaran::create([
+            'id_transaksi' => $urgentOrder->id_transaksi,
+            'kasir_id' => $kasir->id,
+            'jumlah_bayar' => 500000,
+            'status_pembayaran' => 'lunas',
+            'metode_pembayaran' => 'QRIS',
+            'waktu_bayar' => now()->subMinutes(10),
+            'waktu_verifikasi' => now()->subMinutes(5),
+        ]);
+
+        $this->assertTrue($urgentOrder->isWithinTwentyFourHoursOfPickup());
+        $this->actingAs($kasir)->get(route('kasir.transaksi.show', $urgentOrder->id_transaksi))
+            ->assertOk()
+            ->assertSee('jadwal pengambilan kurang dari 24 jam lagi');
     }
 
     /**

@@ -265,7 +265,11 @@ class TransaksiService
                 'alasan_batal' => $alasanBatal,
             ]);
 
-            if ($order->pembayaran && $order->pembayaran->status_pembayaran === 'lunas') {
+            if (
+                $order->pembayaran
+                && $order->pembayaran->status_pembayaran === 'lunas'
+                && ((float) $order->pembayaran->jumlah_bayar - (float) $order->pembayaran->jumlah_refund) > 0
+            ) {
                 $order->pembayaran->update([
                     'status_refund' => 'menunggu_proses',
                 ]);
@@ -302,14 +306,16 @@ class TransaksiService
                 ]);
             }
 
-            if ($jumlahRefund <= 0 || $jumlahRefund > (float) $payment->jumlah_bayar) {
+            $maxRefund = $payment->remaining_refundable_amount;
+
+            if ($jumlahRefund <= 0 || $jumlahRefund > $maxRefund) {
                 throw ValidationException::withMessages([
-                    'jumlah_refund' => 'Nominal refund harus lebih dari 0 dan tidak melebihi jumlah pembayaran.',
+                    'jumlah_refund' => 'Nominal refund harus lebih dari 0 dan tidak melebihi sisa hak refund (Rp'.number_format($maxRefund, 0, ',', '.').').',
                 ]);
             }
 
             $payment->update([
-                'jumlah_refund' => $jumlahRefund,
+                'jumlah_refund' => (float) $payment->jumlah_refund + $jumlahRefund,
                 'status_refund' => 'selesai',
                 'kasir_id' => $actor->id,
             ]);
@@ -330,5 +336,158 @@ class TransaksiService
         $pembayaran->refresh();
 
         return $updatedPayment;
+    }
+
+    /**
+     * Ubah jadwal sewa (tanggal/jam & durasi) untuk pesanan yang sudah dikonfirmasi dan lunas.
+     *
+     * @param  array{
+     *     start: string,
+     *     end: string,
+     *     waktu_ambil: string,
+     *     alasan_reschedule: string,
+     *     konfirmasi_bayar_selisih?: bool|int|string|null,
+     *     versi?: int|string|null
+     * }  $data
+     * @return array{
+     *     transaksi: Transaksi,
+     *     selisih_harga: float,
+     *     perlu_refund: bool
+     * }
+     *
+     * @throws ValidationException
+     */
+    public function rescheduleOrder(Transaksi $transaksi, array $data, User $actor): array
+    {
+        $result = DB::transaction(function () use ($transaksi, $data, $actor): array {
+            $order = Transaksi::with(['mobil', 'pembayaran', 'user'])
+                ->lockForUpdate()
+                ->findOrFail($transaksi->id_transaksi);
+
+            if ($order->status_pesanan !== 'dikonfirmasi' || ! $order->pembayaran?->isPaid()) {
+                throw ValidationException::withMessages([
+                    'transaksi' => 'Ubah jadwal hanya dapat dilakukan untuk pesanan berstatus Dikonfirmasi dan sudah Lunas.',
+                ]);
+            }
+
+            if ($order->pembayaran->status_refund === 'menunggu_proses') {
+                throw ValidationException::withMessages([
+                    'transaksi' => 'Selesaikan dulu proses refund yang sedang menunggu sebelum mengubah jadwal lagi.',
+                ]);
+            }
+
+            if ((int) $order->reschedule_count >= Transaksi::MAX_RESCHEDULE_COUNT) {
+                throw ValidationException::withMessages([
+                    'transaksi' => 'Batas maksimal ubah jadwal (2 kali) untuk pesanan ini telah tercapai.',
+                ]);
+            }
+
+            $oldStart = $order->tanggal_mulai->toDateString();
+            $oldEnd = $order->tanggal_selesai->toDateString();
+            $oldTime = trim((string) $order->waktu_ambil);
+
+            $newStart = Carbon::parse((string) $data['start'])->toDateString();
+            $newEnd = Carbon::parse((string) $data['end'])->toDateString();
+            $newTime = trim((string) $data['waktu_ambil']);
+
+            if ($oldStart === $newStart && $oldEnd === $newEnd && $oldTime === $newTime) {
+                throw ValidationException::withMessages([
+                    'start' => 'Jadwal baru sama dengan jadwal saat ini.',
+                ]);
+            }
+
+            $currentCar = KatalogMobil::where('id_mobil', $order->id_mobil)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! $currentCar->isAvailableForDates($newStart, $newEnd, $order->id_transaksi)) {
+                throw ValidationException::withMessages([
+                    'start' => "Unit {$currentCar->merk_model} tidak tersedia pada rentang tanggal tersebut.",
+                ]);
+            }
+
+            $expectedVersion = isset($data['versi']) && $data['versi'] !== ''
+                ? (int) $data['versi']
+                : (int) $currentCar->versi;
+
+            $updatedRows = KatalogMobil::where('id_mobil', $currentCar->id_mobil)
+                ->where('versi', $expectedVersion)
+                ->update(['versi' => $expectedVersion + 1]);
+
+            if ($updatedRows === 0) {
+                throw ValidationException::withMessages([
+                    'mobil' => 'Data armada baru saja diperbarui oleh transaksi lain. Silakan coba lagi.',
+                ]);
+            }
+
+            $days = max(1, (int) Carbon::parse($newStart)->diffInDays(Carbon::parse($newEnd)));
+            $driverFee = $order->opsi_pengemudi === 'Dengan sopir' ? 200000 : 0;
+            $newTotalHarga = ((float) $currentCar->harga_sewa + $driverFee) * $days;
+
+            $payment = Pembayaran::lockForUpdate()->findOrFail($order->pembayaran->id_pembayaran);
+            $netPaid = max(0.0, (float) $payment->jumlah_bayar - (float) $payment->jumlah_refund);
+            $selisihHarga = round($newTotalHarga - $netPaid, 2);
+            $perluRefund = false;
+
+            if ($selisihHarga > 0) {
+                if (empty($data['konfirmasi_bayar_selisih'])) {
+                    throw ValidationException::withMessages([
+                        'konfirmasi_bayar_selisih' => 'Konfirmasi penerimaan selisih pembayaran sebesar Rp'.number_format($selisihHarga, 0, ',', '.').' wajib dicentang sebelum menyimpan.',
+                    ]);
+                }
+
+                $payment->update([
+                    'jumlah_bayar' => (float) $payment->jumlah_bayar + $selisihHarga,
+                    'kasir_id' => $actor->id,
+                    'catatan_kasir' => trim(($payment->catatan_kasir ? $payment->catatan_kasir.' | ' : '').'Tambahan bayar reschedule +Rp'.number_format($selisihHarga, 0, ',', '.')),
+                ]);
+            } elseif ($selisihHarga < 0) {
+                $kelebihanBayar = abs($selisihHarga);
+                $perluRefund = true;
+
+                $payment->update([
+                    'status_refund' => 'menunggu_proses',
+                    'catatan_kasir' => trim(($payment->catatan_kasir ? $payment->catatan_kasir.' | ' : '').'Selisih refund reschedule Rp'.number_format($kelebihanBayar, 0, ',', '.')),
+                ]);
+            }
+
+            $alasan = trim((string) $data['alasan_reschedule']);
+            $nextRescheduleNumber = (int) $order->reschedule_count + 1;
+            $summaryLine = "[Reschedule #{$nextRescheduleNumber} ".now()->format('d/m/Y H:i')."] {$oldStart} s/d {$oldEnd} ({$oldTime}) -> {$newStart} s/d {$newEnd} ({$newTime}). Alasan: {$alasan}";
+            $existingNotes = trim((string) ($order->catatan ?? ''));
+            $updatedNotes = $existingNotes !== '' ? $existingNotes."\n".$summaryLine : $summaryLine;
+
+            $order->update([
+                'tanggal_mulai' => $newStart,
+                'tanggal_selesai' => $newEnd,
+                'waktu_ambil' => $newTime,
+                'total_harga' => $newTotalHarga,
+                'reschedule_count' => $nextRescheduleNumber,
+                'catatan' => $updatedNotes,
+            ]);
+
+            $infoSelisih = match (true) {
+                $selisihHarga > 0 => ' Tambahan bayar: Rp'.number_format($selisihHarga, 0, ',', '.').'.',
+                $selisihHarga < 0 => ' Kelebihan bayar masuk antrean refund: Rp'.number_format(abs($selisihHarga), 0, ',', '.').'.',
+                default => '',
+            };
+
+            $this->activityLog->log(
+                'transaksi',
+                'UPDATE',
+                "Reschedule pesanan {$order->kode_booking} dari {$oldStart}..{$oldEnd} ({$oldTime}) ke {$newStart}..{$newEnd} ({$newTime}).{$infoSelisih} Alasan: {$alasan}",
+                $actor->id
+            );
+
+            return [
+                'transaksi' => $order->fresh(['mobil', 'pembayaran', 'user']),
+                'selisih_harga' => $selisihHarga,
+                'perlu_refund' => $perluRefund,
+            ];
+        });
+
+        $transaksi->refresh();
+
+        return $result;
     }
 }
