@@ -10,7 +10,7 @@ use Illuminate\View\View;
 class HomeController extends Controller
 {
     /**
-     * Tampilkan halaman utama MAZSEH.
+     * Tampilkan halaman utama MAZSEH. contoh
      */
     public function index(Request $request): View
     {
