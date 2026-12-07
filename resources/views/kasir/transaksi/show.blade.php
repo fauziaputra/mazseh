@@ -182,7 +182,7 @@
                             <span>Dokumen KTP/SIM penyewa berstatus <strong>{{ $document?->status_label ?? 'Belum Upload' }}</strong>. Pastikan identitas fisik sudah diperiksa sebelum serah-terima unit.</span>
                         </div>
                     @endif
-                    <form action="{{ route('kasir.transaksi.handover', $order->id_transaksi) }}" method="POST">
+                    <form action="{{ route('kasir.transaksi.handover', $order->id_transaksi) }}" method="POST" aria-label="Serah-terima unit pesanan {{ $order->kode_booking }}">
                         @csrf
                         <button type="submit" class="btn btn-primary wfull">
                             <x-icon name="key" />
@@ -192,7 +192,7 @@
                 @endif
 
                 @if($canReturn)
-                    <form action="{{ route('kasir.transaksi.return', $order->id_transaksi) }}" method="POST">
+                    <form action="{{ route('kasir.transaksi.return', $order->id_transaksi) }}" method="POST" aria-label="Pengembalian unit pesanan {{ $order->kode_booking }}">
                         @csrf
                         <button type="submit" class="btn btn-blue wfull">
                             <x-icon name="check" />
@@ -207,9 +207,10 @@
                 </a>
 
                 @if($payment && $payment->status_pembayaran === 'pending' && $order->status_pesanan === 'menunggu_pembayaran')
-                    <form action="{{ route('kasir.pembayaran.verify', $payment->id_pembayaran) }}" method="POST" class="od-stack" style="--od-gap:8px; margin-top:8px;">
+                    <form action="{{ route('kasir.pembayaran.verify', $payment->id_pembayaran) }}" method="POST" class="od-stack" style="--od-gap:8px; margin-top:8px;" aria-label="Verifikasi pembayaran pesanan {{ $order->kode_booking }}">
                         @csrf
-                        <input type="text" name="catatan" maxlength="500" placeholder="Catatan verifikasi (opsional)">
+                        <label for="catatan-verifikasi-order" class="sr-only">Catatan verifikasi pembayaran</label>
+                        <input id="catatan-verifikasi-order" type="text" name="catatan" maxlength="500" placeholder="Catatan verifikasi (opsional)">
                         <div class="inline-actions">
                             <button type="submit" name="keputusan" value="terima" class="btn btn-primary wfull">Verifikasi &amp; Terima Bayar</button>
                         </div>
@@ -218,11 +219,11 @@
 
                 @if($canCancel)
                     <hr class="rule">
-                    <form action="{{ route('kasir.transaksi.cancel', $order->id_transaksi) }}" method="POST">
+                    <form action="{{ route('kasir.transaksi.cancel', $order->id_transaksi) }}" method="POST" aria-label="Batalkan pesanan {{ $order->kode_booking }}">
                         @csrf
                         <div class="field">
-                            <label for="alasan_batal">Batalkan Pesanan</label>
-                            <textarea id="alasan_batal" name="alasan_batal" rows="2" maxlength="500" required placeholder="Tuliskan alasan pembatalan...">{{ old('alasan_batal') }}</textarea>
+                            <label for="alasan_batal">Batalkan Pesanan <span aria-hidden="true">*</span></label>
+                            <textarea id="alasan_batal" name="alasan_batal" rows="2" maxlength="500" required placeholder="Tuliskan alasan pembatalan..." @error('alasan_batal') aria-invalid="true" @enderror>{{ old('alasan_batal') }}</textarea>
                             @error('alasan_batal')<p class="form-error">{{ $message }}</p>@enderror
                         </div>
                         <button type="submit" class="btn btn-danger wfull">

@@ -40,34 +40,36 @@
     </nav>
 
     <section class="table-panel">
-        <form class="table-tools" action="{{ route('kasir.pembayaran.index') }}" method="GET" role="search">
-            @if($status !== '')
-                <input type="hidden" name="status" value="{{ $status }}">
-            @endif
-            <div class="search-field">
-                <x-icon name="search" />
-                <label for="pembayaran-search" class="sr-only">Cari referensi, kode booking, atau nama pelanggan</label>
-                <input id="pembayaran-search" name="q" type="search" value="{{ $search }}" placeholder="Kode booking, referensi, atau nama">
-            </div>
-            <div class="inline-actions">
-                <label for="pembayaran-metode" class="sr-only">Metode pembayaran</label>
-                <select id="pembayaran-metode" name="metode">
-                    <option value="">Semua metode</option>
-                    @foreach(\App\Models\Pembayaran::PAYMENT_METHODS as $paymentMethod)
-                        <option value="{{ $paymentMethod }}" @selected($metode === $paymentMethod)>{{ $paymentMethod }}</option>
-                    @endforeach
-                </select>
-                <button type="submit" class="btn btn-dark">
-                    <x-icon name="search" />
-                    <span>Terapkan</span>
-                </button>
-                @if($search !== '' || $metode !== '' || $status !== '')
-                    <a href="{{ route('kasir.pembayaran.index') }}" class="btn btn-ghost">Reset</a>
+        <search>
+            <form class="table-tools" action="{{ route('kasir.pembayaran.index') }}" method="GET" aria-label="Filter dan cari pembayaran">
+                @if($status !== '')
+                    <input type="hidden" name="status" value="{{ $status }}">
                 @endif
-            </div>
-        </form>
+                <div class="search-field">
+                    <x-icon name="search" />
+                    <label for="pembayaran-search" class="sr-only">Cari referensi, kode booking, atau nama pelanggan</label>
+                    <input id="pembayaran-search" name="q" type="search" value="{{ $search }}" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Kode booking, referensi, atau nama">
+                </div>
+                <div class="inline-actions">
+                    <label for="pembayaran-metode" class="sr-only">Metode pembayaran</label>
+                    <select id="pembayaran-metode" name="metode">
+                        <option value="">Semua metode</option>
+                        @foreach(\App\Models\Pembayaran::PAYMENT_METHODS as $paymentMethod)
+                            <option value="{{ $paymentMethod }}" @selected($metode === $paymentMethod)>{{ $paymentMethod }}</option>
+                        @endforeach
+                    </select>
+                    <button type="submit" class="btn btn-dark">
+                        <x-icon name="search" />
+                        <span>Terapkan</span>
+                    </button>
+                    @if($search !== '' || $metode !== '' || $status !== '')
+                        <a href="{{ route('kasir.pembayaran.index') }}" class="btn btn-ghost">Reset</a>
+                    @endif
+                </div>
+            </form>
+        </search>
 
-        <div class="table-scroll">
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Daftar pembayaran pelanggan">
             <table>
                 <thead>
                     <tr>
@@ -83,7 +85,7 @@
                     @forelse($pembayaranList as $item)
                         @php($order = $item->transaksi)
                         <tr>
-                            <td>
+                            <th scope="row">
                                 @if($order)
                                     <a href="{{ route('kasir.transaksi.show', $order->id_transaksi) }}" class="text-link" style="min-height:auto;">
                                         <strong class="od-nowrap">{{ $order->kode_booking }}</strong>
@@ -92,7 +94,7 @@
                                 @else
                                     <strong>#{{ $item->id_transaksi }}</strong>
                                 @endif
-                            </td>
+                            </th>
                             <td>
                                 <strong>{{ $order?->user?->name ?? '-' }}</strong>
                                 <small>{{ $order?->user?->phone ?? $order?->user?->email ?? '-' }}</small>
@@ -125,9 +127,10 @@
                             </td>
                             <td>
                                 @if($item->status_pembayaran === 'pending' && $order && $order->status_pesanan === 'menunggu_pembayaran')
-                                    <form action="{{ route('kasir.pembayaran.verify', $item->id_pembayaran) }}" method="POST" class="od-stack" style="--od-gap:6px; min-width:210px;">
+                                    <form action="{{ route('kasir.pembayaran.verify', $item->id_pembayaran) }}" method="POST" class="od-stack" style="--od-gap:6px; min-width:210px;" aria-label="Verifikasi pembayaran {{ $order->kode_booking }}">
                                         @csrf
-                                        <input type="text" name="catatan" maxlength="500" placeholder="Catatan verifikasi (opsional)" style="min-height:36px; padding:6px 10px; font-size:12px;">
+                                        <label for="catatan-bayar-{{ $item->id_pembayaran }}" class="sr-only">Catatan verifikasi pembayaran {{ $order->kode_booking }}</label>
+                                        <input id="catatan-bayar-{{ $item->id_pembayaran }}" type="text" name="catatan" maxlength="500" placeholder="Catatan verifikasi (opsional)" style="min-height:36px; padding:6px 10px; font-size:12px;">
                                         <div class="inline-actions">
                                             <button type="submit" name="keputusan" value="terima" class="btn btn-primary btn-small">Terima</button>
                                             <button type="submit" name="keputusan" value="tolak" class="btn btn-outline btn-small" style="color:var(--red);">Tolak</button>

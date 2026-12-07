@@ -53,25 +53,25 @@
 
                     <div class="field">
                         <label for="customer_name">Nama Pelanggan Baru</label>
-                        <input id="customer_name" name="customer_name" type="text" maxlength="100" value="{{ old('customer_name') }}" placeholder="Wajib jika pelanggan baru">
+                        <input id="customer_name" name="customer_name" type="text" maxlength="100" autocomplete="name" value="{{ old('customer_name') }}" placeholder="Wajib jika pelanggan baru" @error('customer_name') aria-invalid="true" @enderror>
                         @error('customer_name')<p class="form-error">{{ $message }}</p>@enderror
                     </div>
 
                     <div class="field">
                         <label for="customer_email">Email Pelanggan Baru</label>
-                        <input id="customer_email" name="customer_email" type="email" maxlength="255" value="{{ old('customer_email') }}" placeholder="pelanggan@contoh.com">
+                        <input id="customer_email" name="customer_email" type="email" maxlength="255" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" value="{{ old('customer_email') }}" placeholder="pelanggan@contoh.com" @error('customer_email') aria-invalid="true" @enderror>
                         @error('customer_email')<p class="form-error">{{ $message }}</p>@enderror
                     </div>
 
                     <div class="field">
                         <label for="customer_phone">Nomor Telepon / WA</label>
-                        <input id="customer_phone" name="customer_phone" type="tel" maxlength="30" value="{{ old('customer_phone') }}" placeholder="0812xxxxxxxx">
+                        <input id="customer_phone" name="customer_phone" type="tel" maxlength="30" autocomplete="tel" value="{{ old('customer_phone') }}" placeholder="0812xxxxxxxx" @error('customer_phone') aria-invalid="true" @enderror>
                         @error('customer_phone')<p class="form-error">{{ $message }}</p>@enderror
                     </div>
 
                     <div class="field">
-                        <label for="sim_number">Nomor SIM A *</label>
-                        <input id="sim_number" name="sim_number" type="text" maxlength="50" required value="{{ old('sim_number') }}" placeholder="SIM-A-xxxxxxxx">
+                        <label for="sim_number">Nomor SIM A <span aria-hidden="true">*</span></label>
+                        <input id="sim_number" name="sim_number" type="text" maxlength="50" required autocorrect="off" spellcheck="false" value="{{ old('sim_number') }}" placeholder="SIM-A-xxxxxxxx" @error('sim_number') aria-invalid="true" @enderror>
                         @error('sim_number')<p class="form-error">{{ $message }}</p>@enderror
                     </div>
                 </div>
@@ -200,7 +200,7 @@
 
             <div class="field">
                 <label for="referensi_pembayaran">Nomor Referensi / Struk</label>
-                <input id="referensi_pembayaran" name="referensi_pembayaran" type="text" maxlength="100" value="{{ old('referensi_pembayaran') }}" placeholder="Opsional">
+                <input id="referensi_pembayaran" name="referensi_pembayaran" type="text" maxlength="100" autocorrect="off" autocapitalize="none" spellcheck="false" value="{{ old('referensi_pembayaran') }}" placeholder="Opsional" @error('referensi_pembayaran') aria-invalid="true" @enderror>
                 @error('referensi_pembayaran')<p class="form-error">{{ $message }}</p>@enderror
             </div>
 

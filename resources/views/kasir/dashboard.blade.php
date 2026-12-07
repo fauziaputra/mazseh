@@ -28,6 +28,13 @@
         </div>
     </div>
 
+    @if($errors->any())
+        <div class="notice error error-summary" role="alert">
+            <x-icon name="info" />
+            <span>{{ $errors->first() }}</span>
+        </div>
+    @endif
+
     <section class="stats-grid" aria-label="Statistik kasir">
         <div class="stat-card">
             <div class="stat-label">
@@ -128,18 +135,22 @@
         </section>
     </div>
 
+    @php
+        $verificationRows = $queue->isNotEmpty() ? $queue : $pendingPayments;
+    @endphp
+
     <section class="table-panel">
         <div class="panel-title">
             <div>
-                <h2>Antrean verifikasi</h2>
+                <h2 id="antrean-verifikasi-heading">Antrean verifikasi</h2>
                 <p>Diurutkan dari konfirmasi pembayaran paling lama.</p>
             </div>
-            <a href="{{ route('kasir.payments.index') }}" class="text-link">
+            <a href="{{ route('kasir.pembayaran.index', ['status' => 'pending']) }}" class="text-link">
                 <span>Lihat semua</span>
                 <x-icon name="arrow" />
             </a>
         </div>
-        <div class="table-scroll">
+        <div class="table-scroll" tabindex="0" role="region" aria-labelledby="antrean-verifikasi-heading">
             <table>
                 <thead>
                     <tr>
@@ -152,20 +163,25 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse($queue as $payment)
+                    @forelse($verificationRows as $payment)
                         <tr>
-                            <td>
+                            <th scope="row">
                                 <strong class="od-nowrap">{{ $payment->transaksi->kode_booking }}</strong>
                                 <small>{{ $payment->transaksi->mobil->merk_model }}</small>
-                            </td>
+                            </th>
                             <td>
                                 <strong>{{ $payment->transaksi->user->name }}</strong>
                                 <small>{{ $payment->transaksi->user->phone ?? $payment->transaksi->user->email }}</small>
                             </td>
                             <td>{{ $payment->metode_pembayaran }}</td>
                             <td>
-                                <strong>{{ $payment->waktu_bayar->diffForHumans() }}</strong>
-                                <small>{{ $payment->waktu_bayar->translatedFormat('d M Y, H:i') }} WIB</small>
+                                @if($payment->waktu_bayar)
+                                    <strong>{{ $payment->waktu_bayar->diffForHumans() }}</strong>
+                                    <small>{{ $payment->waktu_bayar->translatedFormat('d M Y, H:i') }} WIB</small>
+                                @else
+                                    <strong>Menunggu konfirmasi</strong>
+                                    <small>Belum kirim bukti bayar</small>
+                                @endif
                             </td>
                             <td class="text-right"><strong>{{ $payment->formatted_amount }}</strong></td>
                             <td class="text-right">
@@ -177,6 +193,63 @@
                             <td colspan="6" class="table-empty">
                                 <x-icon name="check" style="color:var(--green);" />
                                 <span>Semua pembayaran sudah diverifikasi.</span>
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="table-panel" style="margin-top:24px;">
+        <div class="panel-title">
+            <div>
+                <h2 id="sewa-aktif-heading">Sewa Aktif &amp; Terkonfirmasi</h2>
+                <p>Pesanan yang siap diserahterimakan atau sedang berjalan di pelanggan.</p>
+            </div>
+            <a href="{{ route('kasir.transaksi.index') }}" class="text-link">
+                <span>Semua transaksi</span>
+                <x-icon name="arrow" />
+            </a>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-labelledby="sewa-aktif-heading">
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Pesanan</th>
+                        <th scope="col">Pelanggan</th>
+                        <th scope="col">Jadwal Sewa</th>
+                        <th scope="col">Status</th>
+                        <th scope="col"><span class="sr-only">Aksi</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($activeRentals as $rental)
+                        <tr>
+                            <th scope="row">
+                                <strong class="od-nowrap">{{ $rental->kode_booking }}</strong>
+                                <small>{{ $rental->mobil->merk_model ?? '-' }} &bull; {{ $rental->mobil->plat_nomor ?? '-' }}</small>
+                            </th>
+                            <td>
+                                <strong>{{ $rental->user->name ?? '-' }}</strong>
+                                <small>{{ $rental->user->phone ?? $rental->user->email ?? '-' }}</small>
+                            </td>
+                            <td class="od-nowrap">
+                                <strong>{{ $rental->tanggal_mulai?->translatedFormat('d M Y') }} &ndash; {{ $rental->tanggal_selesai?->translatedFormat('d M Y') }}</strong>
+                                <small>{{ $rental->waktu_ambil }} WIB &bull; {{ $rental->opsi_pengemudi }}</small>
+                            </td>
+                            <td>
+                                <span class="badge {{ $rental->status_badge_class }}">{{ $rental->status_label }}</span>
+                            </td>
+                            <td class="text-right">
+                                <a href="{{ route('kasir.transaksi.show', $rental->id_transaksi) }}" class="btn btn-outline btn-small">Detail</a>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="5" class="table-empty">
+                                <x-icon name="car" />
+                                <span>Belum ada sewa aktif atau terkonfirmasi saat ini.</span>
                             </td>
                         </tr>
                     @endforelse

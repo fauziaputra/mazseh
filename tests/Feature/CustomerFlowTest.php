@@ -36,13 +36,13 @@ class CustomerFlowTest extends TestCase
         // 1. Akses Checkout (sebagai pelanggan yang login dengan rentang tanggal tersedia)
         $start = now()->addDays(10)->format('Y-m-d');
         $end = now()->addDays(12)->format('Y-m-d');
-        $checkoutPage = $this->actingAs($user)->get('/checkout/' . $car->slug . "?start={$start}&end={$end}");
+        $checkoutPage = $this->actingAs($user)->get('/checkout/'.$car->slug."?start={$start}&end={$end}");
         $checkoutPage->assertStatus(200);
         $checkoutPage->assertSee('Lengkapi rencana perjalanan');
         $checkoutPage->assertSee('Titik Koordinat GPS');
 
         // 2. Submit Pemesanan Checkout
-        $response = $this->actingAs($user)->post('/checkout/' . $car->slug, [
+        $response = $this->actingAs($user)->post('/checkout/'.$car->slug, [
             'start' => now()->addDays(10)->format('Y-m-d'),
             'end' => now()->addDays(12)->format('Y-m-d'),
             'waktu_ambil' => '09:00',
@@ -58,7 +58,7 @@ class CustomerFlowTest extends TestCase
         ]);
 
         $response->assertRedirect();
-        
+
         $transaksi = Transaksi::where('user_id', $user->id)
             ->where('tanggal_mulai', now()->addDays(10)->format('Y-m-d'))
             ->first();
@@ -69,12 +69,12 @@ class CustomerFlowTest extends TestCase
         $this->assertEquals('menunggu_pembayaran', $transaksi->status_pesanan);
 
         // 3. Akses Halaman Pembayaran
-        $paymentPage = $this->actingAs($user)->get('/orders/' . $transaksi->id_transaksi . '/payment');
+        $paymentPage = $this->actingAs($user)->get('/orders/'.$transaksi->id_transaksi.'/payment');
         $paymentPage->assertStatus(200);
         $paymentPage->assertSee('Pilih metode pembayaran');
 
         // 4. Submit Pembayaran
-        $submitPay = $this->actingAs($user)->post('/orders/' . $transaksi->id_transaksi . '/payment', [
+        $submitPay = $this->actingAs($user)->post('/orders/'.$transaksi->id_transaksi.'/payment', [
             'metode_pembayaran' => 'QRIS',
             'referensi_pembayaran' => 'QRIS-TEST-9901',
         ]);
@@ -85,11 +85,11 @@ class CustomerFlowTest extends TestCase
         $this->assertTrue($transaksi->pembayaran->isAwaitingVerification());
 
         // 5. Akses Halaman Konfirmasi; kuitansi baru tersedia setelah kasir memverifikasi
-        $this->actingAs($user)->get('/orders/' . $transaksi->id_transaksi . '/confirmed')
+        $this->actingAs($user)->get('/orders/'.$transaksi->id_transaksi.'/confirmed')
             ->assertStatus(200)
             ->assertSee('Konfirmasi Pembayaran Terkirim!');
 
-        $this->actingAs($user)->get('/orders/' . $transaksi->id_transaksi . '/receipt')
+        $this->actingAs($user)->get('/orders/'.$transaksi->id_transaksi.'/receipt')
             ->assertRedirect(route('orders.show', $transaksi->id_transaksi));
 
         // 6. Akses Halaman Profil & Update
@@ -108,5 +108,69 @@ class CustomerFlowTest extends TestCase
         $profileUpdate->assertRedirect();
         $user->refresh();
         $this->assertEquals('Pelanggan Updated', $user->name);
+    }
+
+    /**
+     * Pastikan pembayaran via Transfer bank tetap berstatus pending hingga diverifikasi kasir.
+     */
+    public function test_pembayaran_transfer_bank_menunggu_verifikasi_kasir(): void
+    {
+        $pelanggan = User::where('email', 'pelanggan@mazseh.demo')->firstOrFail();
+        $kasir = User::where('email', 'kasir@mazseh.demo')->firstOrFail();
+        $car = KatalogMobil::where('slug', 'agya')->firstOrFail();
+
+        $start = now()->addDays(15)->format('Y-m-d');
+        $end = now()->addDays(17)->format('Y-m-d');
+
+        $this->actingAs($pelanggan)
+            ->post('/checkout/'.$car->slug, [
+                'start' => $start,
+                'end' => $end,
+                'waktu_ambil' => '10:00',
+                'opsi_pengemudi' => 'Lepas kunci',
+                'metode_pengambilan' => 'Ambil di pool MAZSEH',
+                'titik_jemput' => 'Pool MAZSEH Klaten, Jl. Pemuda No. 88',
+                'latitude' => '-6.974300',
+                'longitude' => '110.418400',
+                'name' => $pelanggan->name,
+                'phone' => '081234567890',
+                'sim_number' => 'SIM-A-33740123456',
+                'catatan' => 'Pembayaran akan dilakukan melalui Transfer bank.',
+            ])
+            ->assertRedirect();
+
+        $transaksi = Transaksi::with('pembayaran')
+            ->where('user_id', $pelanggan->id)
+            ->where('id_mobil', $car->id_mobil)
+            ->where('tanggal_mulai', $start)
+            ->firstOrFail();
+
+        $this->actingAs($pelanggan)
+            ->post(route('orders.payment.submit', $transaksi->id_transaksi), [
+                'metode_pembayaran' => 'Transfer bank',
+                'referensi_pembayaran' => 'TRF-BCA-202601',
+            ])
+            ->assertRedirect(route('orders.confirmed', $transaksi->id_transaksi));
+
+        $transaksi->refresh();
+        $pembayaran = $transaksi->pembayaran->fresh();
+
+        $this->assertSame('Transfer bank', $pembayaran->metode_pembayaran);
+        $this->assertSame('pending', $pembayaran->status_pembayaran);
+        $this->assertTrue($pembayaran->isAwaitingVerification());
+        $this->assertSame('menunggu_pembayaran', $transaksi->status_pesanan);
+
+        // Setelah kasir memverifikasi pembayaran, status menjadi lunas dan pesanan dikonfirmasi
+        $this->actingAs($kasir)
+            ->post(route('kasir.pembayaran.verify', $pembayaran->id_pembayaran), [
+                'keputusan' => 'terima',
+                'catatan' => 'Transfer bank telah diterima di rekening MAZSEH.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame('lunas', $pembayaran->fresh()->status_pembayaran);
+        $this->assertSame($kasir->id, $pembayaran->fresh()->kasir_id);
+        $this->assertSame('dikonfirmasi', $transaksi->fresh()->status_pesanan);
     }
 }

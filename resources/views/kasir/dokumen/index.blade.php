@@ -36,27 +36,29 @@
     </nav>
 
     <section class="table-panel">
-        <form class="table-tools" action="{{ route('kasir.dokumen.index') }}" method="GET" role="search">
-            @if($status !== '')
-                <input type="hidden" name="status" value="{{ $status }}">
-            @endif
-            <div class="search-field">
-                <x-icon name="search" />
-                <label for="dokumen-search" class="sr-only">Cari nama, email, atau nomor SIM pelanggan</label>
-                <input id="dokumen-search" name="q" type="search" value="{{ $search }}" placeholder="Nama, email, atau nomor SIM pelanggan">
-            </div>
-            <div class="inline-actions">
-                <button type="submit" class="btn btn-dark">
-                    <x-icon name="search" />
-                    <span>Cari</span>
-                </button>
-                @if($search !== '' || $status !== '')
-                    <a href="{{ route('kasir.dokumen.index') }}" class="btn btn-ghost">Reset</a>
+        <search>
+            <form class="table-tools" action="{{ route('kasir.dokumen.index') }}" method="GET" aria-label="Filter dan cari dokumen pelanggan">
+                @if($status !== '')
+                    <input type="hidden" name="status" value="{{ $status }}">
                 @endif
-            </div>
-        </form>
+                <div class="search-field">
+                    <x-icon name="search" />
+                    <label for="dokumen-search" class="sr-only">Cari nama, email, atau nomor SIM pelanggan</label>
+                    <input id="dokumen-search" name="q" type="search" value="{{ $search }}" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Nama, email, atau nomor SIM pelanggan">
+                </div>
+                <div class="inline-actions">
+                    <button type="submit" class="btn btn-dark">
+                        <x-icon name="search" />
+                        <span>Cari</span>
+                    </button>
+                    @if($search !== '' || $status !== '')
+                        <a href="{{ route('kasir.dokumen.index') }}" class="btn btn-ghost">Reset</a>
+                    @endif
+                </div>
+            </form>
+        </search>
 
-        <div class="table-scroll">
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Daftar dokumen KTP dan SIM pelanggan">
             <table>
                 <thead>
                     <tr>
@@ -69,11 +71,11 @@
                 <tbody>
                     @forelse($dokumenList as $item)
                         <tr>
-                            <td>
+                            <th scope="row">
                                 <strong>{{ $item->user->name ?? '-' }}</strong>
                                 <small>{{ $item->user->email ?? '-' }}</small>
                                 <small>SIM: {{ $item->user->sim_number ?? '-' }}</small>
-                            </td>
+                            </th>
                             <td>
                                 <div class="inline-actions">
                                     @if($item->file_ktp)
@@ -95,9 +97,10 @@
                                 @endif
                             </td>
                             <td>
-                                <form action="{{ route('kasir.dokumen.verify', $item->id_dokumen) }}" method="POST" class="od-stack" style="--od-gap:6px; min-width:220px;">
+                                <form action="{{ route('kasir.dokumen.verify', $item->id_dokumen) }}" method="POST" class="od-stack" style="--od-gap:6px; min-width:220px;" aria-label="Verifikasi dokumen {{ $item->user->name ?? '#' . $item->id_dokumen }}">
                                     @csrf
-                                    <input type="text" name="catatan_verifikasi" maxlength="500" value="{{ $item->catatan_verifikasi }}" placeholder="Catatan (wajib jika ditolak)" style="min-height:36px; padding:6px 10px; font-size:12px;">
+                                    <label for="catatan-dokumen-{{ $item->id_dokumen }}" class="sr-only">Catatan verifikasi dokumen</label>
+                                    <input id="catatan-dokumen-{{ $item->id_dokumen }}" type="text" name="catatan_verifikasi" maxlength="500" value="{{ $item->catatan_verifikasi }}" placeholder="Catatan (wajib jika ditolak)" style="min-height:36px; padding:6px 10px; font-size:12px;">
                                     <div class="inline-actions">
                                         <button type="submit" name="status_verifikasi" value="disetujui" class="btn btn-primary btn-small">Setujui</button>
                                         <button type="submit" name="status_verifikasi" value="ditolak" class="btn btn-outline btn-small" style="color:var(--red);">Tolak</button>

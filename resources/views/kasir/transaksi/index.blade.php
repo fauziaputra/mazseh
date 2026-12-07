@@ -23,6 +23,13 @@
         </a>
     </div>
 
+    @if($errors->any())
+        <div class="notice error error-summary" role="alert">
+            <x-icon name="info" />
+            <span>{{ $errors->first() }}</span>
+        </div>
+    @endif
+
     <nav class="category-tabs" aria-label="Filter status transaksi">
         @foreach($statusOptions as $key => $label)
             <a href="{{ route('kasir.transaksi.index', array_filter(['status' => $key, 'q' => $search])) }}"
@@ -34,27 +41,29 @@
     </nav>
 
     <section class="table-panel">
-        <form class="table-tools" action="{{ route('kasir.transaksi.index') }}" method="GET" role="search">
-            @if($status !== '')
-                <input type="hidden" name="status" value="{{ $status }}">
-            @endif
-            <div class="search-field">
-                <x-icon name="search" />
-                <label for="transaksi-search" class="sr-only">Cari kode booking, pelanggan, atau mobil</label>
-                <input id="transaksi-search" name="q" type="search" value="{{ $search }}" placeholder="Kode booking, nama pelanggan, plat, atau merk mobil">
-            </div>
-            <div class="inline-actions">
-                <button type="submit" class="btn btn-dark">
-                    <x-icon name="search" />
-                    <span>Cari</span>
-                </button>
-                @if($search !== '' || $status !== '')
-                    <a href="{{ route('kasir.transaksi.index') }}" class="btn btn-ghost">Reset</a>
+        <search>
+            <form class="table-tools" action="{{ route('kasir.transaksi.index') }}" method="GET" aria-label="Filter dan cari transaksi">
+                @if($status !== '')
+                    <input type="hidden" name="status" value="{{ $status }}">
                 @endif
-            </div>
-        </form>
+                <div class="search-field">
+                    <x-icon name="search" />
+                    <label for="transaksi-search" class="sr-only">Cari kode booking, pelanggan, atau mobil</label>
+                    <input id="transaksi-search" name="q" type="search" value="{{ $search }}" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Kode booking, nama pelanggan, plat, atau merk mobil">
+                </div>
+                <div class="inline-actions">
+                    <button type="submit" class="btn btn-dark">
+                        <x-icon name="search" />
+                        <span>Cari</span>
+                    </button>
+                    @if($search !== '' || $status !== '')
+                        <a href="{{ route('kasir.transaksi.index') }}" class="btn btn-ghost">Reset</a>
+                    @endif
+                </div>
+            </form>
+        </search>
 
-        <div class="table-scroll">
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Daftar transaksi sewa">
             <table>
                 <thead>
                     <tr>
@@ -69,10 +78,10 @@
                 <tbody>
                     @forelse($transaksiList as $item)
                         <tr>
-                            <td>
+                            <th scope="row">
                                 <strong class="od-nowrap">{{ $item->kode_booking }}</strong>
                                 <small>{{ $item->mobil->merk_model ?? '-' }} &bull; {{ $item->mobil->plat_nomor ?? '-' }}</small>
-                            </td>
+                            </th>
                             <td>
                                 <strong>{{ $item->user->name ?? '-' }}</strong>
                                 <small>{{ $item->user->phone ?? $item->user->email ?? '-' }}</small>

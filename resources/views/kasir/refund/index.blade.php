@@ -33,7 +33,7 @@
     </nav>
 
     <section class="table-panel">
-        <div class="table-scroll">
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Daftar pengajuan refund">
             <table>
                 <thead>
                     <tr>
@@ -48,7 +48,7 @@
                     @forelse($refundList as $item)
                         @php($order = $item->transaksi)
                         <tr>
-                            <td>
+                            <th scope="row">
                                 @if($order)
                                     <a href="{{ route('kasir.transaksi.show', $order->id_transaksi) }}" class="text-link" style="min-height:auto;">
                                         <strong class="od-nowrap">{{ $order->kode_booking }}</strong>
@@ -60,7 +60,7 @@
                                 @else
                                     <strong>#{{ $item->id_transaksi }}</strong>
                                 @endif
-                            </td>
+                            </th>
                             <td>
                                 <strong>{{ $order?->user?->name ?? '-' }}</strong>
                                 <small>{{ $order?->user?->phone ?? $order?->user?->email ?? '-' }}</small>
@@ -81,10 +81,12 @@
                             </td>
                             <td>
                                 @if($item->status_refund === 'menunggu_proses')
-                                    <form action="{{ route('kasir.refund.process', $item->id_pembayaran) }}" method="POST" class="od-stack" style="--od-gap:6px; min-width:220px;">
+                                    <form action="{{ route('kasir.refund.process', $item->id_pembayaran) }}" method="POST" class="od-stack" style="--od-gap:6px; min-width:220px;" aria-label="Proses refund {{ $order?->kode_booking ?? '#' . $item->id_transaksi }}">
                                         @csrf
-                                        <input type="number" name="jumlah_refund" min="1" max="{{ (int) $item->jumlah_bayar }}" step="1" value="{{ (int) $item->jumlah_bayar }}" required style="min-height:36px; padding:6px 10px; font-size:12px;">
-                                        <input type="text" name="catatan" maxlength="500" placeholder="Catatan refund (opsional)" style="min-height:36px; padding:6px 10px; font-size:12px;">
+                                        <label for="jumlah-refund-{{ $item->id_pembayaran }}" class="sr-only">Nominal refund (Rp)</label>
+                                        <input id="jumlah-refund-{{ $item->id_pembayaran }}" type="number" name="jumlah_refund" min="1" max="{{ (int) $item->jumlah_bayar }}" step="1" value="{{ (int) $item->jumlah_bayar }}" required style="min-height:36px; padding:6px 10px; font-size:12px;">
+                                        <label for="catatan-refund-{{ $item->id_pembayaran }}" class="sr-only">Catatan refund</label>
+                                        <input id="catatan-refund-{{ $item->id_pembayaran }}" type="text" name="catatan" maxlength="500" placeholder="Catatan refund (opsional)" style="min-height:36px; padding:6px 10px; font-size:12px;">
                                         <button type="submit" class="btn btn-primary btn-small">Selesaikan Refund</button>
                                     </form>
                                 @else
