@@ -24,6 +24,13 @@ class Pembayaran extends Model
      */
     public const PAYMENT_METHODS = ['Transfer bank', 'QRIS', 'Tunai di kasir'];
 
+    /**
+     * Metode pencairan pengembalian dana (refund) yang dilayani MAZSEH.
+     *
+     * @var list<string>
+     */
+    public const REFUND_METHODS = ['Transfer bank', 'Tunai di kasir', 'E-Wallet'];
+
     protected $fillable = [
         'id_transaksi',
         'kasir_id',
@@ -31,6 +38,8 @@ class Pembayaran extends Model
         'status_pembayaran',
         'jumlah_refund',
         'status_refund',
+        'metode_refund',
+        'waktu_refund',
         'waktu_bayar',
         'metode_pembayaran',
         'referensi_pembayaran',
@@ -46,6 +55,7 @@ class Pembayaran extends Model
             'jumlah_refund' => 'decimal:2',
             'waktu_bayar' => 'datetime',
             'waktu_verifikasi' => 'datetime',
+            'waktu_refund' => 'datetime',
         ];
     }
 
@@ -108,11 +118,41 @@ class Pembayaran extends Model
     }
 
     /**
-     * Nominal yang benar-benar sudah diterima (hanya dihitung bila lunas).
+     * Nominal bersih yang benar-benar sudah diterima (lunas dikurangi total refund yang telah dicairkan).
      */
     public function getAmountReceivedAttribute(): float
     {
-        return $this->isPaid() ? (float) $this->jumlah_bayar : 0.0;
+        if (! $this->isPaid()) {
+            return 0.0;
+        }
+
+        return max(0.0, (float) $this->jumlah_bayar - (float) $this->jumlah_refund);
+    }
+
+    /**
+     * Hitung sisa nominal hak refund sesuai status pesanan (pembatalan atau selisih reschedule).
+     */
+    public function getRemainingRefundableAmountAttribute(): float
+    {
+        $netHeld = max(0.0, (float) $this->jumlah_bayar - (float) $this->jumlah_refund);
+
+        if ($this->transaksi && $this->transaksi->status_pesanan !== 'dibatalkan') {
+            return max(0.0, $netHeld - (float) $this->transaksi->total_harga);
+        }
+
+        return $netHeld;
+    }
+
+    /**
+     * Label alasan refund untuk ditampilkan pada antrean refund kasir.
+     */
+    public function getRefundReasonLabelAttribute(): string
+    {
+        if ($this->transaksi?->status_pesanan === 'dibatalkan') {
+            return 'Pembatalan Pesanan';
+        }
+
+        return 'Selisih Reschedule';
     }
 
     /**

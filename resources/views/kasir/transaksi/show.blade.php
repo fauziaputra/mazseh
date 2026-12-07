@@ -7,6 +7,10 @@
         $canHandover = $order->status_pesanan === 'dikonfirmasi' && $payment?->isPaid();
         $canReturn = $order->status_pesanan === 'sedang_disewa';
         $canCancel = ! in_array($order->status_pesanan, ['selesai', 'dibatalkan'], true);
+        $canReschedule = $order->canBeRescheduled();
+        $isWithin24h = $order->isWithinTwentyFourHoursOfPickup();
+        $lockedDailyRate = round((float) $order->total_harga / max(1, $order->duration_days), 2);
+        $netPaid = $payment ? max(0.0, (float) $payment->jumlah_bayar - (float) $payment->jumlah_refund) : 0.0;
     @endphp
 
     <nav class="breadcrumbs" aria-label="Jejak halaman">
@@ -95,7 +99,7 @@
                 @if($order->catatan)
                     <div class="summary-line">
                         <span>Catatan</span>
-                        <strong>{{ $order->catatan }}</strong>
+                        <strong style="white-space:pre-line;">{{ $order->catatan }}</strong>
                     </div>
                 @endif
                 @if($order->alasan_batal)
@@ -105,6 +109,148 @@
                     </div>
                 @endif
             </section>
+
+            @if($order->status_pesanan === 'dikonfirmasi' || (int) $order->reschedule_count > 0)
+                <section class="panel" id="panel-reschedule">
+                    <div class="panel-title">
+                        <div>
+                            <h2 id="reschedule-heading">Ubah Jadwal (Reschedule)</h2>
+                            <p>Sesuaikan tanggal atau jam pengambilan pada kode booking yang sama tanpa membatalkan pesanan.</p>
+                        </div>
+                        <span class="badge {{ (int) $order->reschedule_count >= \App\Models\Transaksi::MAX_RESCHEDULE_COUNT ? 'amber' : 'blue' }}">
+                            Ubah jadwal digunakan: {{ (int) $order->reschedule_count }}/{{ \App\Models\Transaksi::MAX_RESCHEDULE_COUNT }} kali
+                        </span>
+                    </div>
+
+                    @if($canReschedule)
+                        @if($isWithin24h)
+                            <div class="notice warning" style="margin-bottom:18px;" role="note">
+                                <x-icon name="clock" />
+                                <span>Perhatian: jadwal pengambilan kurang dari 24 jam lagi. Pastikan konfirmasi kebijakan reschedule dengan pelanggan.</span>
+                            </div>
+                        @endif
+
+                        <form id="reschedule-form"
+                              action="{{ route('kasir.transaksi.reschedule', $order->id_transaksi) }}"
+                              method="POST"
+                              aria-labelledby="reschedule-heading"
+                              data-daily-rate="{{ $lockedDailyRate }}"
+                              data-net-paid="{{ $netPaid }}"
+                              data-old-start="{{ $order->tanggal_mulai->format('Y-m-d') }}"
+                              data-old-end="{{ $order->tanggal_selesai->format('Y-m-d') }}"
+                              data-old-time="{{ $order->waktu_ambil }}">
+                            @csrf
+                            <input type="hidden" name="versi" value="{{ $car?->versi }}">
+
+                            <div class="form-grid">
+                                <div class="field">
+                                    <label for="reschedule_start">Tanggal Mulai Baru <span aria-hidden="true">*</span></label>
+                                    <input id="reschedule_start"
+                                           name="start"
+                                           type="date"
+                                           min="{{ now()->format('Y-m-d') }}"
+                                           required
+                                           value="{{ old('start', $order->tanggal_mulai->format('Y-m-d')) }}"
+                                           @error('start') aria-invalid="true" aria-describedby="reschedule-start-error" @enderror>
+                                    @error('start')<p id="reschedule-start-error" class="form-error">{{ $message }}</p>@enderror
+                                </div>
+
+                                <div class="field">
+                                    <label for="reschedule_end">Tanggal Selesai Baru <span aria-hidden="true">*</span></label>
+                                    <input id="reschedule_end"
+                                           name="end"
+                                           type="date"
+                                           min="{{ now()->addDay()->format('Y-m-d') }}"
+                                           required
+                                           value="{{ old('end', $order->tanggal_selesai->format('Y-m-d')) }}"
+                                           @error('end') aria-invalid="true" aria-describedby="reschedule-end-error" @enderror>
+                                    @error('end')<p id="reschedule-end-error" class="form-error">{{ $message }}</p>@enderror
+                                </div>
+
+                                <div class="field">
+                                    <label for="reschedule_waktu_ambil">Jam Pengambilan Baru <span aria-hidden="true">*</span></label>
+                                    <input id="reschedule_waktu_ambil"
+                                           name="waktu_ambil"
+                                           type="time"
+                                           required
+                                           value="{{ old('waktu_ambil', $order->waktu_ambil) }}"
+                                           @error('waktu_ambil') aria-invalid="true" aria-describedby="reschedule-waktu-error" @enderror>
+                                    @error('waktu_ambil')<p id="reschedule-waktu-error" class="form-error">{{ $message }}</p>@enderror
+                                </div>
+
+                                <div class="field">
+                                    <span class="small strong" style="display:block; margin-bottom:2px;">Tarif Harian Transaksi</span>
+                                    <span class="small muted">Rp{{ number_format($lockedDailyRate, 0, ',', '.') }}/hari ({{ $order->opsi_pengemudi }})</span>
+                                    <span class="hint">Dana bersih tersimpan: Rp{{ number_format($netPaid, 0, ',', '.') }}</span>
+                                </div>
+                            </div>
+
+                            <div id="reschedule-calc-box" class="notice" style="margin-bottom:18px;" role="status">
+                                <x-icon name="info" />
+                                <div class="grow">
+                                    <strong id="reschedule-calc-title" style="display:block; margin-bottom:2px;">Durasi {{ $order->duration_days }} hari &bull; Total {{ $order->formatted_total }}</strong>
+                                    <span id="reschedule-calc-detail">Durasi tetap &mdash; tidak ada selisih biaya.</span>
+                                </div>
+                            </div>
+
+                            <div id="reschedule-extra-payment-wrap"
+                                 class="check-label"
+                                 @if(! $errors->has('konfirmasi_bayar_selisih') && ! old('konfirmasi_bayar_selisih')) hidden @endif>
+                                <input id="konfirmasi_bayar_selisih"
+                                       type="checkbox"
+                                       name="konfirmasi_bayar_selisih"
+                                       value="1"
+                                       @checked(old('konfirmasi_bayar_selisih'))
+                                       @error('konfirmasi_bayar_selisih') aria-invalid="true" aria-describedby="reschedule-confirm-error" @enderror>
+                                <div>
+                                    <label for="konfirmasi_bayar_selisih" style="font-weight:600; color:var(--ink); cursor:pointer;">
+                                        <span id="reschedule-confirm-label">Saya telah menerima tambahan pembayaran selisih jadwal.</span>
+                                    </label>
+                                    @error('konfirmasi_bayar_selisih')<p id="reschedule-confirm-error" class="form-error">{{ $message }}</p>@enderror
+                                </div>
+                            </div>
+
+                            <div class="field">
+                                <label for="alasan_reschedule">Alasan Perubahan Jadwal <span aria-hidden="true">*</span></label>
+                                <textarea id="alasan_reschedule"
+                                          name="alasan_reschedule"
+                                          rows="3"
+                                          maxlength="500"
+                                          required
+                                          placeholder="Contoh: Pelanggan memajukan jadwal keberangkatan 1 hari melalui WhatsApp."
+                                          @error('alasan_reschedule') aria-invalid="true" aria-describedby="reschedule-alasan-error" @enderror>{{ old('alasan_reschedule') }}</textarea>
+                                @error('alasan_reschedule')<p id="reschedule-alasan-error" class="form-error">{{ $message }}</p>@enderror
+                            </div>
+
+                            @error('transaksi')<p class="form-error" style="margin-bottom:12px;">{{ $message }}</p>@enderror
+                            @error('mobil')<p class="form-error" style="margin-bottom:12px;">{{ $message }}</p>@enderror
+
+                            <button type="submit" class="btn btn-primary wfull">
+                                <x-icon name="calendar" />
+                                <span>Simpan Perubahan Jadwal</span>
+                            </button>
+                        </form>
+                    @elseif($order->status_pesanan === 'dikonfirmasi')
+                        <div class="notice warning" role="note">
+                            <x-icon name="info" />
+                            <div class="grow">
+                                @if(! $payment?->isPaid())
+                                    <span>Ubah jadwal hanya tersedia untuk pesanan dengan pembayaran berstatus <strong>Lunas</strong>.</span>
+                                @elseif($payment->status_refund === 'menunggu_proses')
+                                    <span>Selesaikan refund yang sedang menunggu di <a href="{{ route('kasir.refund.index', ['status_refund' => 'menunggu_proses']) }}" class="text-link" style="display:inline; min-height:auto;">menu Refund</a> terlebih dahulu sebelum melakukan ubah jadwal baru.</span>
+                                @elseif((int) $order->reschedule_count >= \App\Models\Transaksi::MAX_RESCHEDULE_COUNT)
+                                    <span>Batas maksimal {{ \App\Models\Transaksi::MAX_RESCHEDULE_COUNT }}x ubah jadwal untuk pesanan ini telah tercapai.</span>
+                                @endif
+                            </div>
+                        </div>
+                    @else
+                        <div class="notice" role="note">
+                            <x-icon name="info" />
+                            <span>Pesanan berstatus <strong>{{ $order->status_label }}</strong>. Perubahan jadwal hanya berlaku saat pesanan berstatus Dikonfirmasi dan Lunas.</span>
+                        </div>
+                    @endif
+                </section>
+            @endif
 
             <section class="panel">
                 <div class="panel-title">
@@ -169,6 +315,18 @@
                         <span>Status Refund</span>
                         <strong>{{ ucfirst(str_replace('_', ' ', $payment->status_refund)) }}</strong>
                     </div>
+                    @if((float) $payment->jumlah_refund > 0)
+                        <div class="summary-line">
+                            <span>Total Direfund</span>
+                            <strong>Rp{{ number_format((float) $payment->jumlah_refund, 0, ',', '.') }}</strong>
+                        </div>
+                    @endif
+                    @if($payment->metode_refund)
+                        <div class="summary-line">
+                            <span>Metode Refund</span>
+                            <strong>{{ $payment->metode_refund }}</strong>
+                        </div>
+                    @endif
                 @endif
             @endif
 
@@ -241,18 +399,131 @@
         </aside>
     </div>
 
-    @if(session('walkin_credentials'))
+    @if(session('walkin_credentials') || $canReschedule)
         @push('scripts')
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 const copyBtn = document.getElementById('btn-copy-walkin-credentials');
-                if (!copyBtn || !navigator.clipboard) return;
-                copyBtn.addEventListener('click', function () {
-                    const text = 'Email: ' + copyBtn.dataset.email + '\nPassword sementara: ' + copyBtn.dataset.password;
-                    navigator.clipboard.writeText(text).then(function () {
-                        copyBtn.textContent = 'Tersalin!';
+                if (copyBtn && navigator.clipboard) {
+                    copyBtn.addEventListener('click', function () {
+                        const text = 'Email: ' + copyBtn.dataset.email + '\nPassword sementara: ' + copyBtn.dataset.password;
+                        navigator.clipboard.writeText(text).then(function () {
+                            copyBtn.textContent = 'Tersalin!';
+                        });
                     });
-                });
+                }
+
+                const form = document.getElementById('reschedule-form');
+                if (!form) return;
+
+                const startInput = document.getElementById('reschedule_start');
+                const endInput = document.getElementById('reschedule_end');
+                const calcBox = document.getElementById('reschedule-calc-box');
+                const calcTitle = document.getElementById('reschedule-calc-title');
+                const calcDetail = document.getElementById('reschedule-calc-detail');
+                const extraWrap = document.getElementById('reschedule-extra-payment-wrap');
+                const confirmCheckbox = document.getElementById('konfirmasi_bayar_selisih');
+                const confirmLabel = document.getElementById('reschedule-confirm-label');
+
+                const dailyRate = Number(form.dataset.dailyRate || 0);
+                const netPaid = Number(form.dataset.netPaid || 0);
+                const rupiahFormatter = new Intl.NumberFormat('id-ID');
+
+                function formatRupiah(amount) {
+                    return 'Rp' + rupiahFormatter.format(Math.round(amount));
+                }
+
+                function diffPlainDays(startStr, endStr) {
+                    if (!startStr || !endStr) return null;
+
+                    if (typeof Temporal !== 'undefined' && Temporal.PlainDate) {
+                        try {
+                            const startDate = Temporal.PlainDate.from(startStr);
+                            const endDate = Temporal.PlainDate.from(endStr);
+                            return startDate.until(endDate, { largestUnit: 'days' }).days;
+                        } catch (_) {
+                            return null;
+                        }
+                    }
+
+                    const startParts = startStr.split('-').map(Number);
+                    const endParts = endStr.split('-').map(Number);
+                    if (startParts.length !== 3 || endParts.length !== 3) return null;
+
+                    const startUtc = Date.UTC(startParts[0], startParts[1] - 1, startParts[2]);
+                    const endUtc = Date.UTC(endParts[0], endParts[1] - 1, endParts[2]);
+                    return Math.round((endUtc - startUtc) / 86400000);
+                }
+
+                function nextDayIso(dateStr) {
+                    if (!dateStr) return '';
+
+                    if (typeof Temporal !== 'undefined' && Temporal.PlainDate) {
+                        try {
+                            return Temporal.PlainDate.from(dateStr).add({ days: 1 }).toString();
+                        } catch (_) {
+                            return '';
+                        }
+                    }
+
+                    const parts = dateStr.split('-').map(Number);
+                    if (parts.length !== 3) return '';
+                    const next = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + 1));
+                    const year = next.getUTCFullYear();
+                    const month = String(next.getUTCMonth() + 1).padStart(2, '0');
+                    const day = String(next.getUTCDate()).padStart(2, '0');
+                    return year + '-' + month + '-' + day;
+                }
+
+                function updateSummary() {
+                    if (!startInput || !endInput || !calcBox || !calcTitle || !calcDetail) return;
+
+                    const nextMinEnd = nextDayIso(startInput.value);
+                    if (nextMinEnd) {
+                        endInput.min = nextMinEnd;
+                    }
+
+                    const days = diffPlainDays(startInput.value, endInput.value);
+
+                    if (days === null || days < 1) {
+                        calcBox.className = 'notice warning';
+                        calcTitle.textContent = 'Rentang tanggal belum valid';
+                        calcDetail.textContent = 'Tanggal selesai harus lebih besar dari tanggal mulai (minimal 1 hari sewa).';
+                        if (extraWrap) extraWrap.hidden = true;
+                        if (confirmCheckbox) confirmCheckbox.checked = false;
+                        return;
+                    }
+
+                    const newTotal = dailyRate * days;
+                    const selisih = Math.round(newTotal - netPaid);
+
+                    calcTitle.textContent = 'Durasi baru: ' + days + ' hari • Total baru: ' + formatRupiah(newTotal);
+
+                    if (selisih > 0) {
+                        const formattedDiff = formatRupiah(selisih);
+                        calcBox.className = 'notice warning';
+                        calcDetail.textContent = 'Durasi bertambah — terdapat kekurangan bayar sebesar ' + formattedDiff + '. Konfirmasikan penerimaan pembayaran di bawah sebelum menyimpan.';
+                        if (confirmLabel) {
+                            confirmLabel.textContent = 'Saya telah menerima tambahan pembayaran sebesar ' + formattedDiff + '.';
+                        }
+                        if (extraWrap) extraWrap.hidden = false;
+                    } else if (selisih < 0) {
+                        const kelebihan = formatRupiah(Math.abs(selisih));
+                        calcBox.className = 'notice';
+                        calcDetail.textContent = 'Kelebihan bayar ' + kelebihan + ' akan otomatis masuk antrean menu Refund.';
+                        if (extraWrap) extraWrap.hidden = true;
+                        if (confirmCheckbox) confirmCheckbox.checked = false;
+                    } else {
+                        calcBox.className = 'notice success';
+                        calcDetail.textContent = 'Durasi tetap — tidak ada selisih biaya.';
+                        if (extraWrap) extraWrap.hidden = true;
+                        if (confirmCheckbox) confirmCheckbox.checked = false;
+                    }
+                }
+
+                startInput?.addEventListener('change', updateSummary);
+                endInput?.addEventListener('change', updateSummary);
+                updateSummary();
             });
         </script>
         @endpush

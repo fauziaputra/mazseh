@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Kasir;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Kasir\RescheduleTransaksiRequest;
 use App\Http\Requests\Kasir\WalkInTransaksiRequest;
 use App\Models\DocumentPelanggan;
 use App\Models\KatalogMobil;
@@ -232,6 +233,31 @@ class TransaksiController extends Controller
         $this->transaksiService->returnUnit($order, $actor);
 
         return back()->with('success', 'Pengembalian unit berhasil dicatat. Status pesanan kini Selesai.');
+    }
+
+    /**
+     * Proses ubah jadwal (reschedule) transaksi dari panel kasir.
+     */
+    public function reschedule(RescheduleTransaksiRequest $request, int $id): RedirectResponse
+    {
+        $order = Transaksi::with(['mobil', 'pembayaran'])->findOrFail($id);
+
+        /** @var User $actor */
+        $actor = $request->user();
+
+        $result = $this->transaksiService->rescheduleOrder($order, $request->validated(), $actor);
+
+        $message = 'Jadwal pesanan '.$result['transaksi']->kode_booking.' berhasil diperbarui.';
+
+        if ($result['selisih_harga'] > 0) {
+            $message .= ' Tambahan pembayaran Rp'.number_format($result['selisih_harga'], 0, ',', '.').' telah dicatat.';
+        } elseif ($result['perlu_refund']) {
+            $message .= ' Selisih kelebihan bayar Rp'.number_format(abs($result['selisih_harga']), 0, ',', '.').' otomatis masuk ke antrean Refund.';
+        }
+
+        return redirect()
+            ->route('kasir.transaksi.show', $order->id_transaksi)
+            ->with('success', $message);
     }
 
     /**

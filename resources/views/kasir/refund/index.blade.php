@@ -11,7 +11,7 @@
     <div class="page-title">
         <div>
             <h1>Pengembalian Dana (Refund)</h1>
-            <p>Proses pencairan refund untuk transaksi lunas yang dibatalkan.</p>
+            <p>Proses pencairan refund untuk transaksi lunas yang dibatalkan maupun selisih ubah jadwal (reschedule).</p>
         </div>
     </div>
 
@@ -46,7 +46,14 @@
                 </thead>
                 <tbody>
                     @forelse($refundList as $item)
-                        @php($order = $item->transaksi)
+                        @php
+                            $order = $item->transaksi;
+                            $maxRefund = (float) $item->remaining_refundable_amount;
+                            $maxRefundInt = (int) round($maxRefund);
+                            $defaultRefundMethod = $item->metode_pembayaran === 'Tunai di kasir'
+                                ? 'Tunai di kasir'
+                                : 'Transfer bank';
+                        @endphp
                         <tr>
                             <th scope="row">
                                 @if($order)
@@ -56,6 +63,8 @@
                                     <small>{{ $order->mobil->merk_model ?? '-' }}</small>
                                     @if($order->alasan_batal)
                                         <small>Alasan: {{ $order->alasan_batal }}</small>
+                                    @elseif($item->catatan_kasir)
+                                        <small>{{ $item->catatan_kasir }}</small>
                                     @endif
                                 @else
                                     <strong>#{{ $item->id_transaksi }}</strong>
@@ -67,14 +76,26 @@
                             </td>
                             <td class="text-right">
                                 <strong>{{ $item->formatted_amount }}</strong>
+                                <small>Via {{ $item->metode_pembayaran }}</small>
                                 @if((float) $item->jumlah_refund > 0)
                                     <small>Direfund: Rp{{ number_format((float) $item->jumlah_refund, 0, ',', '.') }}</small>
+                                @endif
+                                @if($item->status_refund === 'menunggu_proses')
+                                    <small>Maks. refund: Rp{{ number_format($maxRefund, 0, ',', '.') }}</small>
                                 @endif
                             </td>
                             <td>
                                 <span class="badge {{ $item->status_refund === 'selesai' ? 'green' : 'amber' }}">
                                     {{ $item->status_refund === 'selesai' ? 'Selesai' : 'Menunggu Proses' }}
                                 </span>
+                                <div style="margin-top:6px;">
+                                    <span class="badge {{ $order?->status_pesanan === 'dibatalkan' ? 'red' : 'blue' }}">
+                                        {{ $item->refund_reason_label }}
+                                    </span>
+                                </div>
+                                @if($item->metode_refund)
+                                    <small>Metode: {{ $item->metode_refund }}</small>
+                                @endif
                                 @if($item->kasir)
                                     <small>Kasir: {{ $item->kasir->name }}</small>
                                 @endif
@@ -83,14 +104,21 @@
                                 @if($item->status_refund === 'menunggu_proses')
                                     <form action="{{ route('kasir.refund.process', $item->id_pembayaran) }}" method="POST" class="od-stack" style="--od-gap:6px; min-width:220px;" aria-label="Proses refund {{ $order?->kode_booking ?? '#' . $item->id_transaksi }}">
                                         @csrf
+                                        <small id="max-refund-hint-{{ $item->id_pembayaran }}" class="muted">Maks. refund: Rp{{ number_format($maxRefund, 0, ',', '.') }}</small>
                                         <label for="jumlah-refund-{{ $item->id_pembayaran }}" class="sr-only">Nominal refund (Rp)</label>
-                                        <input id="jumlah-refund-{{ $item->id_pembayaran }}" type="number" name="jumlah_refund" min="1" max="{{ (int) $item->jumlah_bayar }}" step="1" value="{{ (int) $item->jumlah_bayar }}" required style="min-height:36px; padding:6px 10px; font-size:12px;">
+                                        <input id="jumlah-refund-{{ $item->id_pembayaran }}" type="number" name="jumlah_refund" min="1" max="{{ $maxRefundInt }}" step="1" value="{{ $maxRefundInt }}" aria-describedby="max-refund-hint-{{ $item->id_pembayaran }}" required style="min-height:36px; padding:6px 10px; font-size:12px;">
+                                        <label for="metode-refund-{{ $item->id_pembayaran }}" class="tiny muted">Metode pengembalian dana</label>
+                                        <select id="metode-refund-{{ $item->id_pembayaran }}" name="metode_refund" required style="min-height:36px; padding:6px 10px; font-size:12px;">
+                                            @foreach(\App\Models\Pembayaran::REFUND_METHODS as $refundMethod)
+                                                <option value="{{ $refundMethod }}" @selected($defaultRefundMethod === $refundMethod)>{{ $refundMethod }}</option>
+                                            @endforeach
+                                        </select>
                                         <label for="catatan-refund-{{ $item->id_pembayaran }}" class="sr-only">Catatan refund</label>
-                                        <input id="catatan-refund-{{ $item->id_pembayaran }}" type="text" name="catatan" maxlength="500" placeholder="Catatan refund (opsional)" style="min-height:36px; padding:6px 10px; font-size:12px;">
+                                        <input id="catatan-refund-{{ $item->id_pembayaran }}" type="text" name="catatan" maxlength="500" placeholder="No. referensi / catatan refund (opsional)" style="min-height:36px; padding:6px 10px; font-size:12px;">
                                         <button type="submit" class="btn btn-primary btn-small">Selesaikan Refund</button>
                                     </form>
                                 @else
-                                    <span class="tiny muted">Dana telah dicairkan</span>
+                                    <span class="tiny muted">Dana telah dicairkan{{ $item->metode_refund ? ' via '.$item->metode_refund : '' }}</span>
                                 @endif
                             </td>
                         </tr>
