@@ -15,6 +15,7 @@ use App\Services\ActivityLogService;
 use App\Services\LaporanService;
 use App\Services\PemeliharaanService;
 use App\Services\TransaksiService;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -336,6 +337,131 @@ class ServiceLayerFoundationTest extends TestCase
         $this->assertStringContainsString('Kode Booking', $csvOutput);
         $this->assertStringContainsString($order->kode_booking, $csvOutput);
         $this->assertStringContainsString('800000.00', $csvOutput);
+    }
+
+    /**
+     * Timezone aplikasi adalah Asia/Jakarta (WIB) dan batas < 24 jam vs >= 24 jam pengambilan unit dihitung akurat dalam WIB.
+     */
+    public function test_timezone_asia_jakarta_dan_batas_dua_puluh_empat_jam_pengambilan_wib(): void
+    {
+        $this->assertSame('Asia/Jakarta', config('app.timezone'));
+        $this->assertSame('Asia/Jakarta', date_default_timezone_get());
+
+        try {
+            // Uji pada pukul 02:00 WIB (saat UTC masih tanggal kemarin 19:00 UTC)
+            Carbon::setTestNow(Carbon::parse('2026-12-10 02:00:00', 'Asia/Jakarta'));
+
+            $lessThan24h = new Transaksi([
+                'tanggal_mulai' => '2026-12-11',
+                'waktu_ambil' => '01:59',
+            ]);
+            $exact24h = new Transaksi([
+                'tanggal_mulai' => '2026-12-11',
+                'waktu_ambil' => '02:00',
+            ]);
+            $moreThan24h = new Transaksi([
+                'tanggal_mulai' => '2026-12-11',
+                'waktu_ambil' => '02:01',
+            ]);
+
+            $this->assertTrue($lessThan24h->isWithinTwentyFourHoursOfPickup());
+            $this->assertFalse($exact24h->isWithinTwentyFourHoursOfPickup());
+            $this->assertFalse($moreThan24h->isWithinTwentyFourHoursOfPickup());
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    /**
+     * LaporanService menyaring refund berdasarkan waktu_refund lintas bulan dan tetap menghitung refund cair saat refund ke-2 menunggu proses.
+     */
+    public function test_laporan_service_menghitung_refund_bertahap_dan_filter_periode_berdasarkan_waktu_refund(): void
+    {
+        $transaksiService = app(TransaksiService::class);
+        $laporanService = app(LaporanService::class);
+        $pelanggan = User::factory()->create(['role' => 'pelanggan', 'name' => 'Pelanggan Lintas Bulan']);
+        $kasir = User::factory()->create(['role' => 'kasir']);
+        $car = $this->createCar(['merk_model' => 'Honda Brio Lintas Bulan', 'harga_sewa' => 250000]);
+
+        try {
+            // Pembayaran lunas terjadi di bulan Mei 2037
+            Carbon::setTestNow(Carbon::parse('2037-05-28 10:00:00', 'Asia/Jakarta'));
+
+            $order = Transaksi::create([
+                'user_id' => $pelanggan->id,
+                'id_mobil' => $car->id_mobil,
+                'kode_booking' => 'MZS-XMN'.Str::upper(Str::random(4)),
+                'tanggal_mulai' => '2037-06-10',
+                'tanggal_selesai' => '2037-06-13',
+                'waktu_ambil' => '09:00',
+                'metode_pengambilan' => 'Ambil di pool MAZSEH',
+                'opsi_pengemudi' => 'Lepas kunci',
+                'total_harga' => 750000,
+                'status_pesanan' => 'dikonfirmasi',
+                'titik_jemput' => 'Pool MAZSEH Klaten',
+                'waktu_pesan' => now(),
+            ]);
+
+            $payment = Pembayaran::create([
+                'id_transaksi' => $order->id_transaksi,
+                'kasir_id' => $kasir->id,
+                'jumlah_bayar' => 750000,
+                'status_pembayaran' => 'lunas',
+                'metode_pembayaran' => 'Transfer bank',
+                'waktu_bayar' => now(),
+                'waktu_verifikasi' => now(),
+            ]);
+
+            // Reschedule kurang 1 hari dan pencairan refund pertama Rp250.000 terjadi di bulan Juni 2037
+            Carbon::setTestNow(Carbon::parse('2037-06-02 14:30:00', 'Asia/Jakarta'));
+
+            $transaksiService->rescheduleOrder($order, [
+                'start' => '2037-06-11',
+                'end' => '2037-06-13',
+                'waktu_ambil' => '09:00',
+                'alasan_reschedule' => 'Kurangi durasi sewa 1 hari.',
+            ], $kasir);
+
+            $refunded = $transaksiService->processRefund($payment->fresh(), 250000.0, $kasir, 'E-Wallet');
+
+            $this->assertNotNull($refunded->waktu_refund);
+            $this->assertSame('2037-06-02 14:30:00', $refunded->waktu_refund->format('Y-m-d H:i:s'));
+            $this->assertStringContainsString('[Via E-Wallet]', (string) $refunded->catatan_kasir);
+
+            // Laporan bulan Mei hanya mencatat pendapatan kotor (belum ada refund di bulan Mei)
+            $maySummary = $laporanService->getFinancialSummary('2037-05-01', '2037-05-31');
+            $this->assertSame(750000.0, $maySummary['pendapatan_kotor']);
+            $this->assertSame(0.0, $maySummary['total_refund']);
+            $this->assertSame(750000.0, $maySummary['pendapatan_bersih']);
+
+            // Laporan bulan Juni mencatat total_refund Rp250.000 sesuai waktu_refund
+            $juneSummary = $laporanService->getFinancialSummary('2037-06-01', '2037-06-30');
+            $this->assertSame(0.0, $juneSummary['pendapatan_kotor']);
+            $this->assertSame(250000.0, $juneSummary['total_refund']);
+            $this->assertSame(-250000.0, $juneSummary['pendapatan_bersih']);
+
+            // Batalkan pesanan -> status_refund kembali menunggu_proses untuk sisa Rp500.000
+            $transaksiService->cancelOrder($order->fresh(), 'Pelanggan membatalkan seluruh jadwal.', $kasir);
+
+            $pendingSecondRefund = $payment->fresh();
+            $this->assertSame('menunggu_proses', $pendingSecondRefund->status_refund);
+            $this->assertSame(500000.0, $pendingSecondRefund->amount_received);
+
+            // Selama refund ke-2 masih menunggu_proses, laporan bulan Juni & CSV tetap menghitung refund cair Rp250.000
+            $juneSummaryWhilePending = $laporanService->getFinancialSummary('2037-06-01', '2037-06-30');
+            $this->assertSame(250000.0, $juneSummaryWhilePending['total_refund']);
+            $this->assertSame(-250000.0, $juneSummaryWhilePending['pendapatan_bersih']);
+
+            $csvResponse = $laporanService->streamCsvReport('2037-05-01', '2037-05-31');
+            ob_start();
+            $csvResponse->sendContent();
+            $csvOutput = (string) ob_get_clean();
+
+            $this->assertStringContainsString($order->kode_booking, $csvOutput);
+            $this->assertStringContainsString('750000.00,250000.00,500000.00', $csvOutput);
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     /**

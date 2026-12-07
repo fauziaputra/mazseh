@@ -26,20 +26,20 @@ class LaporanService
     public function getFinancialSummary(?string $startDate = null, ?string $endDate = null): array
     {
         $paidQuery = Pembayaran::query()->where('status_pembayaran', 'lunas');
-        $refundQuery = Pembayaran::query()->where('status_refund', 'selesai');
+        $refundQuery = Pembayaran::query()->where('jumlah_refund', '>', 0);
         $maintenanceQuery = Pemeliharaan::query();
         $transaksiQuery = Transaksi::query();
 
         if ($startDate !== null && $startDate !== '') {
             $paidQuery->whereDate('waktu_bayar', '>=', $startDate);
-            $refundQuery->whereDate('waktu_bayar', '>=', $startDate);
+            $refundQuery->whereRaw('DATE(COALESCE(waktu_refund, waktu_bayar)) >= ?', [$startDate]);
             $maintenanceQuery->whereDate('tanggal_masuk', '>=', $startDate);
             $transaksiQuery->whereDate('waktu_pesan', '>=', $startDate);
         }
 
         if ($endDate !== null && $endDate !== '') {
             $paidQuery->whereDate('waktu_bayar', '<=', $endDate);
-            $refundQuery->whereDate('waktu_bayar', '<=', $endDate);
+            $refundQuery->whereRaw('DATE(COALESCE(waktu_refund, waktu_bayar)) <= ?', [$endDate]);
             $maintenanceQuery->whereDate('tanggal_masuk', '<=', $endDate);
             $transaksiQuery->whereDate('waktu_pesan', '<=', $endDate);
         }
@@ -114,9 +114,7 @@ class LaporanService
                     $jumlahBayar = $pembayaran?->status_pembayaran === 'lunas'
                         ? (float) $pembayaran->jumlah_bayar
                         : 0.0;
-                    $jumlahRefund = $pembayaran?->status_refund === 'selesai'
-                        ? (float) $pembayaran->jumlah_refund
-                        : 0.0;
+                    $jumlahRefund = (float) ($pembayaran?->jumlah_refund ?? 0);
                     $pendapatanBersih = $jumlahBayar - $jumlahRefund;
 
                     fputcsv($handle, [

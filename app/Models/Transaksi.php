@@ -153,8 +153,9 @@ class Transaksi extends Model
         }
 
         $pickupTime = trim((string) ($this->waktu_ambil ?: '09:00'));
-        $pickupAt = Carbon::parse($this->tanggal_mulai->format('Y-m-d').' '.$pickupTime);
+        $timezone = (string) config('app.timezone', 'Asia/Jakarta');
+        $pickupAt = Carbon::parse($this->tanggal_mulai->format('Y-m-d').' '.$pickupTime, $timezone);
 
-        return now()->diffInHours($pickupAt, false) < 24;
+        return now($timezone)->diffInHours($pickupAt, false) < 24;
     }
 }

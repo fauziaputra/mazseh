@@ -329,25 +329,28 @@ class TransaksiService
                 ]);
             }
 
+            $formattedRefund = 'Rp'.number_format($jumlahRefund, 0, ',', '.');
+            $trimmedNote = $catatan !== null ? trim($catatan) : '';
+            $methodTag = "[Via {$resolvedMethod}]";
+            $refundNoteEntry = $trimmedNote !== ''
+                ? "{$methodTag} {$trimmedNote}"
+                : "Refund {$formattedRefund} {$methodTag}";
+
+            $existingNote = trim((string) ($payment->catatan_kasir ?? ''));
             $updatePayload = [
                 'jumlah_refund' => (float) $payment->jumlah_refund + $jumlahRefund,
                 'status_refund' => 'selesai',
                 'metode_refund' => $resolvedMethod,
+                'waktu_refund' => now(),
                 'kasir_id' => $actor->id,
+                'catatan_kasir' => $existingNote !== ''
+                    ? $existingNote.' | '.$refundNoteEntry
+                    : $refundNoteEntry,
             ];
-
-            $trimmedNote = $catatan !== null ? trim($catatan) : '';
-            if ($trimmedNote !== '') {
-                $existingNote = trim((string) ($payment->catatan_kasir ?? ''));
-                $updatePayload['catatan_kasir'] = $existingNote !== ''
-                    ? $existingNote.' | '.$trimmedNote
-                    : $trimmedNote;
-            }
 
             $payment->update($updatePayload);
 
             $kodeBooking = $payment->transaksi?->kode_booking ?? '#'.$payment->id_transaksi;
-            $formattedRefund = 'Rp'.number_format($jumlahRefund, 0, ',', '.');
 
             $this->activityLog->log(
                 'pembayaran',
@@ -446,9 +449,12 @@ class TransaksiService
                 ]);
             }
 
+            $oldDays = max(1, (int) Carbon::parse($oldStart)->diffInDays(Carbon::parse($oldEnd)));
+            $lockedDailyRate = round((float) $order->total_harga / $oldDays, 2);
             $days = max(1, (int) Carbon::parse($newStart)->diffInDays(Carbon::parse($newEnd)));
-            $driverFee = $order->opsi_pengemudi === 'Dengan sopir' ? 200000 : 0;
-            $newTotalHarga = ((float) $currentCar->harga_sewa + $driverFee) * $days;
+            $newTotalHarga = $days === $oldDays
+                ? round((float) $order->total_harga, 2)
+                : round($lockedDailyRate * $days, 2);
 
             $payment = Pembayaran::lockForUpdate()->findOrFail($order->pembayaran->id_pembayaran);
             $netPaid = max(0.0, (float) $payment->jumlah_bayar - (float) $payment->jumlah_refund);

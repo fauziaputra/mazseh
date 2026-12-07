@@ -453,7 +453,8 @@ class KasirOperasionalTest extends TestCase
         $this->assertSame('selesai', $pembayaranRefund->status_refund);
         $this->assertSame(500000.0, (float) $pembayaranRefund->jumlah_refund);
         $this->assertSame($kasir->id, $pembayaranRefund->kasir_id);
-        $this->assertSame('Transfer refund ke rekening BCA pelanggan', $pembayaranRefund->catatan_kasir);
+        $this->assertNotNull($pembayaranRefund->waktu_refund);
+        $this->assertSame('[Via Transfer bank] Transfer refund ke rekening BCA pelanggan', $pembayaranRefund->catatan_kasir);
     }
 
     /**
@@ -750,10 +751,11 @@ class KasirOperasionalTest extends TestCase
         $this->assertSame('selesai', $payment->status_refund);
         $this->assertSame('E-Wallet', $payment->metode_refund);
         $this->assertSame('Transfer bank', $payment->metode_pembayaran);
+        $this->assertNotNull($payment->waktu_refund);
         $this->assertSame(250000.0, (float) $payment->jumlah_refund);
         $this->assertSame(500000.0, $payment->amount_received);
         $this->assertStringContainsString('Selisih refund reschedule Rp250.000', (string) $payment->catatan_kasir);
-        $this->assertStringContainsString('Refund selisih reschedule 1 hari', (string) $payment->catatan_kasir);
+        $this->assertStringContainsString('[Via E-Wallet] Refund selisih reschedule 1 hari', (string) $payment->catatan_kasir);
         $this->assertTrue(
             LogActivity::where('user_id', $kasir->id)
                 ->where('tabel_terdampak', 'pembayaran')
@@ -782,6 +784,23 @@ class KasirOperasionalTest extends TestCase
         $this->assertSame(500000.0, $payment->remaining_refundable_amount);
         $this->assertSame('Pembatalan Pesanan', $payment->refund_reason_label);
 
+        // Sebelum refund ke-2 diproses, refund pertama Rp250.000 yang sudah cair tetap terhitung di amount_received & laporan
+        $this->assertSame(500000.0, $payment->amount_received);
+        $duringPendingSecondRefundSummary = $laporanService->getFinancialSummary();
+        $this->assertSame(
+            250000.0,
+            round($duringPendingSecondRefundSummary['total_refund'] - $beforeSummary['total_refund'], 2)
+        );
+        $this->assertSame(
+            500000.0,
+            round($duringPendingSecondRefundSummary['pendapatan_bersih'] - $beforeSummary['pendapatan_bersih'], 2)
+        );
+
+        $this->actingAs($pelanggan)->get(route('orders.receipt', $order->id_transaksi))
+            ->assertOk()
+            ->assertSee('Rp500.000')
+            ->assertDontSee('Rp750.000');
+
         // Proses sisa refund Rp500.000 via Tunai di kasir -> total jumlah_refund terakumulasi jadi Rp750.000
         $this->actingAs($kasir)->post(route('kasir.refund.process', $payment->id_pembayaran), [
             'jumlah_refund' => 500000,
@@ -793,8 +812,11 @@ class KasirOperasionalTest extends TestCase
         $this->assertSame('selesai', $payment->status_refund);
         $this->assertSame('Tunai di kasir', $payment->metode_refund);
         $this->assertSame('Transfer bank', $payment->metode_pembayaran);
+        $this->assertNotNull($payment->waktu_refund);
         $this->assertSame(750000.0, (float) $payment->jumlah_refund);
         $this->assertSame(0.0, $payment->amount_received);
+        $this->assertStringContainsString('[Via E-Wallet] Refund selisih reschedule 1 hari', (string) $payment->catatan_kasir);
+        $this->assertStringContainsString('[Via Tunai di kasir] Refund penuh sisa pembayaran', (string) $payment->catatan_kasir);
 
         $this->actingAs($kasir)->get(route('kasir.transaksi.show', $order->id_transaksi))
             ->assertOk()
@@ -955,6 +977,88 @@ class KasirOperasionalTest extends TestCase
         $this->actingAs($kasir)->get(route('kasir.transaksi.show', $urgentOrder->id_transaksi))
             ->assertOk()
             ->assertSee('jadwal pengambilan kurang dari 24 jam lagi');
+    }
+
+    /**
+     * Reschedule mengunci tarif harian awal transaksi meskipun harga katalog mobil berubah sebelum reschedule.
+     */
+    public function test_reschedule_mengunci_tarif_harian_awal_meski_harga_katalog_berubah(): void
+    {
+        $kasir = User::factory()->create(['role' => 'kasir']);
+        $pelanggan = User::factory()->create(['role' => 'pelanggan', 'phone' => '081200009944']);
+        $car = $this->createCar(['merk_model' => 'Toyota Agya Tarif Kunci', 'harga_sewa' => 250000, 'versi' => 1]);
+
+        // Booking awal: Rp250.000/hari x 3 hari = Rp750.000 (lunas)
+        $order = Transaksi::create([
+            'user_id' => $pelanggan->id,
+            'id_mobil' => $car->id_mobil,
+            'kode_booking' => 'MZS-LCK'.Str::upper(Str::random(4)),
+            'tanggal_mulai' => now()->addDays(5)->toDateString(),
+            'tanggal_selesai' => now()->addDays(8)->toDateString(),
+            'waktu_ambil' => '09:00',
+            'metode_pengambilan' => 'Ambil di pool MAZSEH',
+            'opsi_pengemudi' => 'Lepas kunci',
+            'total_harga' => 750000,
+            'status_pesanan' => 'dikonfirmasi',
+            'titik_jemput' => 'Pool MAZSEH Klaten',
+            'waktu_pesan' => now(),
+        ]);
+
+        Pembayaran::create([
+            'id_transaksi' => $order->id_transaksi,
+            'kasir_id' => $kasir->id,
+            'jumlah_bayar' => 750000,
+            'status_pembayaran' => 'lunas',
+            'metode_pembayaran' => 'Transfer bank',
+            'referensi_pembayaran' => 'REF-LCK-'.Str::upper(Str::random(4)),
+            'waktu_bayar' => now()->subHour(),
+            'waktu_verifikasi' => now()->subMinutes(30),
+        ]);
+
+        // Admin menaikkan tarif katalog mobil menjadi Rp300.000/hari
+        $car->update(['harga_sewa' => 300000]);
+
+        // Halaman detail kasir tetap menampilkan tarif harian terkunci Rp250.000 pada data-daily-rate
+        $this->actingAs($kasir)->get(route('kasir.transaksi.show', $order->id_transaksi))
+            ->assertOk()
+            ->assertSee('data-daily-rate="250000"', false)
+            ->assertSee('Rp250.000/hari');
+
+        // Reschedule geser tanggal dengan durasi tetap 3 hari -> total tetap Rp750.000 tanpa perlu konfirmasi_bayar_selisih
+        $this->actingAs($kasir)->post(route('kasir.transaksi.reschedule', $order->id_transaksi), [
+            'start' => now()->addDays(6)->toDateString(),
+            'end' => now()->addDays(9)->toDateString(),
+            'waktu_ambil' => '10:00',
+            'alasan_reschedule' => 'Geser tanggal durasi tetap setelah perubahan tarif katalog.',
+            'versi' => 1,
+        ])
+            ->assertRedirect(route('kasir.transaksi.show', $order->id_transaksi))
+            ->assertSessionHas('success');
+
+        $order->refresh();
+        $payment = $order->pembayaran->fresh();
+        $this->assertSame(750000.0, (float) $order->total_harga);
+        $this->assertSame(750000.0, (float) $payment->jumlah_bayar);
+        $this->assertSame('tidak_ada', $payment->status_refund);
+        $this->assertSame(1, $order->reschedule_count);
+
+        // Reschedule tambah 1 hari (jadi 4 hari) tetap menggunakan tarif terkunci Rp250.000/hari -> Rp1.000.000 (bukan Rp1.200.000)
+        $this->actingAs($kasir)->post(route('kasir.transaksi.reschedule', $order->id_transaksi), [
+            'start' => now()->addDays(6)->toDateString(),
+            'end' => now()->addDays(10)->toDateString(),
+            'waktu_ambil' => '10:00',
+            'alasan_reschedule' => 'Tambah 1 hari dengan tarif terkunci.',
+            'konfirmasi_bayar_selisih' => 1,
+            'versi' => 2,
+        ])
+            ->assertRedirect(route('kasir.transaksi.show', $order->id_transaksi))
+            ->assertSessionHas('success');
+
+        $order->refresh();
+        $payment = $order->pembayaran->fresh();
+        $this->assertSame(1000000.0, (float) $order->total_harga);
+        $this->assertSame(1000000.0, (float) $payment->jumlah_bayar);
+        $this->assertSame(2, $order->reschedule_count);
     }
 
     /**

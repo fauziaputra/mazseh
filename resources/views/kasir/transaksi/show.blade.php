@@ -9,7 +9,7 @@
         $canCancel = ! in_array($order->status_pesanan, ['selesai', 'dibatalkan'], true);
         $canReschedule = $order->canBeRescheduled();
         $isWithin24h = $order->isWithinTwentyFourHoursOfPickup();
-        $dailyRate = (float) ($car?->harga_sewa ?? 0) + ($order->opsi_pengemudi === 'Dengan sopir' ? 200000 : 0);
+        $lockedDailyRate = round((float) $order->total_harga / max(1, $order->duration_days), 2);
         $netPaid = $payment ? max(0.0, (float) $payment->jumlah_bayar - (float) $payment->jumlah_refund) : 0.0;
     @endphp
 
@@ -134,7 +134,7 @@
                               action="{{ route('kasir.transaksi.reschedule', $order->id_transaksi) }}"
                               method="POST"
                               aria-labelledby="reschedule-heading"
-                              data-daily-rate="{{ $dailyRate }}"
+                              data-daily-rate="{{ $lockedDailyRate }}"
                               data-net-paid="{{ $netPaid }}"
                               data-old-start="{{ $order->tanggal_mulai->format('Y-m-d') }}"
                               data-old-end="{{ $order->tanggal_selesai->format('Y-m-d') }}"
@@ -179,8 +179,8 @@
                                 </div>
 
                                 <div class="field">
-                                    <span class="small strong" style="display:block; margin-bottom:2px;">Tarif Harian Aktif</span>
-                                    <span class="small muted">Rp{{ number_format($dailyRate, 0, ',', '.') }}/hari ({{ $order->opsi_pengemudi }})</span>
+                                    <span class="small strong" style="display:block; margin-bottom:2px;">Tarif Harian Transaksi</span>
+                                    <span class="small muted">Rp{{ number_format($lockedDailyRate, 0, ',', '.') }}/hari ({{ $order->opsi_pengemudi }})</span>
                                     <span class="hint">Dana bersih tersimpan: Rp{{ number_format($netPaid, 0, ',', '.') }}</span>
                                 </div>
                             </div>

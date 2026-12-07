@@ -39,6 +39,7 @@ class Pembayaran extends Model
         'jumlah_refund',
         'status_refund',
         'metode_refund',
+        'waktu_refund',
         'waktu_bayar',
         'metode_pembayaran',
         'referensi_pembayaran',
@@ -54,6 +55,7 @@ class Pembayaran extends Model
             'jumlah_refund' => 'decimal:2',
             'waktu_bayar' => 'datetime',
             'waktu_verifikasi' => 'datetime',
+            'waktu_refund' => 'datetime',
         ];
     }
 
@@ -116,7 +118,7 @@ class Pembayaran extends Model
     }
 
     /**
-     * Nominal bersih yang benar-benar sudah diterima (lunas dikurangi refund selesai).
+     * Nominal bersih yang benar-benar sudah diterima (lunas dikurangi total refund yang telah dicairkan).
      */
     public function getAmountReceivedAttribute(): float
     {
@@ -124,9 +126,7 @@ class Pembayaran extends Model
             return 0.0;
         }
 
-        $refunded = $this->status_refund === 'selesai' ? (float) $this->jumlah_refund : 0.0;
-
-        return max(0.0, (float) $this->jumlah_bayar - $refunded);
+        return max(0.0, (float) $this->jumlah_bayar - (float) $this->jumlah_refund);
     }
 
     /**
