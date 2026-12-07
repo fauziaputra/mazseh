@@ -295,9 +295,14 @@ class TransaksiService
      *
      * @throws ValidationException
      */
-    public function processRefund(Pembayaran $pembayaran, float $jumlahRefund, User $actor): Pembayaran
-    {
-        $updatedPayment = DB::transaction(function () use ($pembayaran, $jumlahRefund, $actor): Pembayaran {
+    public function processRefund(
+        Pembayaran $pembayaran,
+        float $jumlahRefund,
+        User $actor,
+        ?string $metodeRefund = null,
+        ?string $catatan = null
+    ): Pembayaran {
+        $updatedPayment = DB::transaction(function () use ($pembayaran, $jumlahRefund, $actor, $metodeRefund, $catatan): Pembayaran {
             $payment = Pembayaran::with('transaksi')->lockForUpdate()->findOrFail($pembayaran->id_pembayaran);
 
             if ($payment->status_refund !== 'menunggu_proses') {
@@ -314,11 +319,32 @@ class TransaksiService
                 ]);
             }
 
-            $payment->update([
+            $resolvedMethod = $metodeRefund !== null && trim($metodeRefund) !== ''
+                ? trim($metodeRefund)
+                : ($payment->metode_pembayaran === 'Tunai di kasir' ? 'Tunai di kasir' : 'Transfer bank');
+
+            if (! in_array($resolvedMethod, Pembayaran::REFUND_METHODS, true)) {
+                throw ValidationException::withMessages([
+                    'metode_refund' => 'Metode refund harus Transfer bank, Tunai di kasir, atau E-Wallet.',
+                ]);
+            }
+
+            $updatePayload = [
                 'jumlah_refund' => (float) $payment->jumlah_refund + $jumlahRefund,
                 'status_refund' => 'selesai',
+                'metode_refund' => $resolvedMethod,
                 'kasir_id' => $actor->id,
-            ]);
+            ];
+
+            $trimmedNote = $catatan !== null ? trim($catatan) : '';
+            if ($trimmedNote !== '') {
+                $existingNote = trim((string) ($payment->catatan_kasir ?? ''));
+                $updatePayload['catatan_kasir'] = $existingNote !== ''
+                    ? $existingNote.' | '.$trimmedNote
+                    : $trimmedNote;
+            }
+
+            $payment->update($updatePayload);
 
             $kodeBooking = $payment->transaksi?->kode_booking ?? '#'.$payment->id_transaksi;
             $formattedRefund = 'Rp'.number_format($jumlahRefund, 0, ',', '.');
@@ -326,7 +352,7 @@ class TransaksiService
             $this->activityLog->log(
                 'pembayaran',
                 'UPDATE',
-                "Memproses refund sebesar {$formattedRefund} untuk pesanan {$kodeBooking}.",
+                "Memproses refund sebesar {$formattedRefund} via {$resolvedMethod} untuk pesanan {$kodeBooking}.",
                 $actor->id
             );
 

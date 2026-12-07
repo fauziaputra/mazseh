@@ -730,18 +730,37 @@ class KasirOperasionalTest extends TestCase
         // Proses refund melebihi selisih (Rp300.000) -> ditolak
         $this->actingAs($kasir)->post(route('kasir.refund.process', $payment->id_pembayaran), [
             'jumlah_refund' => 300000,
+            'metode_refund' => 'Transfer bank',
         ])->assertSessionHasErrors('jumlah_refund');
 
-        // Proses refund selisih Rp250.000 -> selesai
+        // Metode refund tidak valid (misal QRIS) -> ditolak
         $this->actingAs($kasir)->post(route('kasir.refund.process', $payment->id_pembayaran), [
             'jumlah_refund' => 250000,
+            'metode_refund' => 'QRIS',
+        ])->assertSessionHasErrors('metode_refund');
+
+        // Proses refund selisih Rp250.000 via E-Wallet -> selesai tanpa menimpa metode_pembayaran awal
+        $this->actingAs($kasir)->post(route('kasir.refund.process', $payment->id_pembayaran), [
+            'jumlah_refund' => 250000,
+            'metode_refund' => 'E-Wallet',
             'catatan' => 'Refund selisih reschedule 1 hari',
         ])->assertRedirect()->assertSessionHas('success');
 
         $payment->refresh();
         $this->assertSame('selesai', $payment->status_refund);
+        $this->assertSame('E-Wallet', $payment->metode_refund);
+        $this->assertSame('Transfer bank', $payment->metode_pembayaran);
         $this->assertSame(250000.0, (float) $payment->jumlah_refund);
         $this->assertSame(500000.0, $payment->amount_received);
+        $this->assertStringContainsString('Selisih refund reschedule Rp250.000', (string) $payment->catatan_kasir);
+        $this->assertStringContainsString('Refund selisih reschedule 1 hari', (string) $payment->catatan_kasir);
+        $this->assertTrue(
+            LogActivity::where('user_id', $kasir->id)
+                ->where('tabel_terdampak', 'pembayaran')
+                ->where('jenis_aksi', 'UPDATE')
+                ->where('keterangan', 'like', "%via E-Wallet untuk pesanan {$order->kode_booking}%")
+                ->exists()
+        );
 
         // LaporanService::getFinancialSummary() -> pendapatan_bersih bertambah tepat Rp500.000
         $afterRescheduleRefundSummary = $laporanService->getFinancialSummary();
@@ -763,16 +782,28 @@ class KasirOperasionalTest extends TestCase
         $this->assertSame(500000.0, $payment->remaining_refundable_amount);
         $this->assertSame('Pembatalan Pesanan', $payment->refund_reason_label);
 
-        // Proses sisa refund Rp500.000 -> total jumlah_refund terakumulasi jadi Rp750.000
+        // Proses sisa refund Rp500.000 via Tunai di kasir -> total jumlah_refund terakumulasi jadi Rp750.000
         $this->actingAs($kasir)->post(route('kasir.refund.process', $payment->id_pembayaran), [
             'jumlah_refund' => 500000,
+            'metode_refund' => 'Tunai di kasir',
             'catatan' => 'Refund penuh sisa pembayaran',
         ])->assertRedirect()->assertSessionHas('success');
 
         $payment->refresh();
         $this->assertSame('selesai', $payment->status_refund);
+        $this->assertSame('Tunai di kasir', $payment->metode_refund);
+        $this->assertSame('Transfer bank', $payment->metode_pembayaran);
         $this->assertSame(750000.0, (float) $payment->jumlah_refund);
         $this->assertSame(0.0, $payment->amount_received);
+
+        $this->actingAs($kasir)->get(route('kasir.transaksi.show', $order->id_transaksi))
+            ->assertOk()
+            ->assertSee('Metode Refund')
+            ->assertSee('Tunai di kasir');
+
+        $this->actingAs($kasir)->get(route('kasir.refund.index', ['status_refund' => 'selesai']))
+            ->assertOk()
+            ->assertSee('Metode: Tunai di kasir');
 
         $afterFullRefundSummary = $laporanService->getFinancialSummary();
         $this->assertSame(

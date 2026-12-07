@@ -37,7 +37,7 @@ class RefundController extends Controller
     }
 
     /**
-     * Selesaikan pencairan refund untuk pembayaran yang dibatalkan.
+     * Selesaikan pencairan refund untuk pembayaran yang dibatalkan atau selisih reschedule.
      */
     public function process(ProcessRefundRequest $request, int $id): RedirectResponse
     {
@@ -46,19 +46,19 @@ class RefundController extends Controller
         /** @var User $actor */
         $actor = $request->user();
 
-        $this->transaksiService->processRefund(
+        $refunded = $this->transaksiService->processRefund(
             $pembayaran,
             (float) $request->validated('jumlah_refund'),
-            $actor
+            $actor,
+            $request->validated('metode_refund'),
+            $request->validated('catatan')
         );
 
-        $catatan = $request->validated('catatan');
-        if ($catatan !== null && $catatan !== '') {
-            $pembayaran->update(['catatan_kasir' => $catatan]);
-        }
+        $kodeBooking = $refunded->transaksi?->kode_booking ?? '#'.$refunded->id_transaksi;
 
-        $kodeBooking = $pembayaran->transaksi?->kode_booking ?? '#'.$pembayaran->id_transaksi;
-
-        return back()->with('success', 'Pengembalian dana (refund) untuk pesanan '.$kodeBooking.' berhasil diselesaikan.');
+        return back()->with(
+            'success',
+            'Pengembalian dana (refund) untuk pesanan '.$kodeBooking.' via '.$refunded->metode_refund.' berhasil diselesaikan.'
+        );
     }
 }

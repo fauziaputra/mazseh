@@ -50,6 +50,9 @@
                             $order = $item->transaksi;
                             $maxRefund = (float) $item->remaining_refundable_amount;
                             $maxRefundInt = (int) round($maxRefund);
+                            $defaultRefundMethod = $item->metode_pembayaran === 'Tunai di kasir'
+                                ? 'Tunai di kasir'
+                                : 'Transfer bank';
                         @endphp
                         <tr>
                             <th scope="row">
@@ -73,6 +76,7 @@
                             </td>
                             <td class="text-right">
                                 <strong>{{ $item->formatted_amount }}</strong>
+                                <small>Via {{ $item->metode_pembayaran }}</small>
                                 @if((float) $item->jumlah_refund > 0)
                                     <small>Direfund: Rp{{ number_format((float) $item->jumlah_refund, 0, ',', '.') }}</small>
                                 @endif
@@ -89,6 +93,9 @@
                                         {{ $item->refund_reason_label }}
                                     </span>
                                 </div>
+                                @if($item->metode_refund)
+                                    <small>Metode: {{ $item->metode_refund }}</small>
+                                @endif
                                 @if($item->kasir)
                                     <small>Kasir: {{ $item->kasir->name }}</small>
                                 @endif
@@ -100,12 +107,18 @@
                                         <small id="max-refund-hint-{{ $item->id_pembayaran }}" class="muted">Maks. refund: Rp{{ number_format($maxRefund, 0, ',', '.') }}</small>
                                         <label for="jumlah-refund-{{ $item->id_pembayaran }}" class="sr-only">Nominal refund (Rp)</label>
                                         <input id="jumlah-refund-{{ $item->id_pembayaran }}" type="number" name="jumlah_refund" min="1" max="{{ $maxRefundInt }}" step="1" value="{{ $maxRefundInt }}" aria-describedby="max-refund-hint-{{ $item->id_pembayaran }}" required style="min-height:36px; padding:6px 10px; font-size:12px;">
+                                        <label for="metode-refund-{{ $item->id_pembayaran }}" class="tiny muted">Metode pengembalian dana</label>
+                                        <select id="metode-refund-{{ $item->id_pembayaran }}" name="metode_refund" required style="min-height:36px; padding:6px 10px; font-size:12px;">
+                                            @foreach(\App\Models\Pembayaran::REFUND_METHODS as $refundMethod)
+                                                <option value="{{ $refundMethod }}" @selected($defaultRefundMethod === $refundMethod)>{{ $refundMethod }}</option>
+                                            @endforeach
+                                        </select>
                                         <label for="catatan-refund-{{ $item->id_pembayaran }}" class="sr-only">Catatan refund</label>
-                                        <input id="catatan-refund-{{ $item->id_pembayaran }}" type="text" name="catatan" maxlength="500" placeholder="Catatan refund (opsional)" style="min-height:36px; padding:6px 10px; font-size:12px;">
+                                        <input id="catatan-refund-{{ $item->id_pembayaran }}" type="text" name="catatan" maxlength="500" placeholder="No. referensi / catatan refund (opsional)" style="min-height:36px; padding:6px 10px; font-size:12px;">
                                         <button type="submit" class="btn btn-primary btn-small">Selesaikan Refund</button>
                                     </form>
                                 @else
-                                    <span class="tiny muted">Dana telah dicairkan</span>
+                                    <span class="tiny muted">Dana telah dicairkan{{ $item->metode_refund ? ' via '.$item->metode_refund : '' }}</span>
                                 @endif
                             </td>
                         </tr>

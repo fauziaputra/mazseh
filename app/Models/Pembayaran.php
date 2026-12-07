@@ -24,6 +24,13 @@ class Pembayaran extends Model
      */
     public const PAYMENT_METHODS = ['Transfer bank', 'QRIS', 'Tunai di kasir'];
 
+    /**
+     * Metode pencairan pengembalian dana (refund) yang dilayani MAZSEH.
+     *
+     * @var list<string>
+     */
+    public const REFUND_METHODS = ['Transfer bank', 'Tunai di kasir', 'E-Wallet'];
+
     protected $fillable = [
         'id_transaksi',
         'kasir_id',
@@ -31,6 +38,7 @@ class Pembayaran extends Model
         'status_pembayaran',
         'jumlah_refund',
         'status_refund',
+        'metode_refund',
         'waktu_bayar',
         'metode_pembayaran',
         'referensi_pembayaran',

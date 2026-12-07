@@ -315,6 +315,18 @@
                         <span>Status Refund</span>
                         <strong>{{ ucfirst(str_replace('_', ' ', $payment->status_refund)) }}</strong>
                     </div>
+                    @if((float) $payment->jumlah_refund > 0)
+                        <div class="summary-line">
+                            <span>Total Direfund</span>
+                            <strong>Rp{{ number_format((float) $payment->jumlah_refund, 0, ',', '.') }}</strong>
+                        </div>
+                    @endif
+                    @if($payment->metode_refund)
+                        <div class="summary-line">
+                            <span>Metode Refund</span>
+                            <strong>{{ $payment->metode_refund }}</strong>
+                        </div>
+                    @endif
                 @endif
             @endif
 
