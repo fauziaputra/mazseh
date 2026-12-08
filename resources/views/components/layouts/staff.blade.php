@@ -23,19 +23,19 @@
     <link rel="stylesheet" href="{{ asset('css/mazseh.css') }}">
     @stack('styles')
 </head>
-<body>
+<body data-layout="staff">
     <a class="skip-link" href="#main">Lewati ke konten utama</a>
 
     <div class="workspace">
         <aside class="sidebar" id="kasir-sidebar" aria-label="Navigasi panel staf">
-            <a class="brand" data-panel-swap="brand" href="{{ route($isAdminArea ? 'admin.dashboard' : 'kasir.dashboard') }}">
+            <a class="brand" data-swap="brand" href="{{ route($isAdminArea ? 'admin.dashboard' : 'kasir.dashboard') }}">
                 <div>
                     <span class="brand-name">MAZ<span>SEH</span></span>
                     <span class="brand-caption">PANEL {{ strtoupper($panelName) }}</span>
                 </div>
             </a>
 
-            <nav class="sidebar-nav" data-panel-swap="nav">
+            <nav class="sidebar-nav" data-swap="nav">
                 @if($staff->hasRole('admin'))
                     <span class="workspace-label">ADMIN</span>
                     @foreach([
@@ -96,7 +96,7 @@
                 </a>
             </nav>
 
-            <div class="sidebar-account" data-panel-swap="account">
+            <div class="sidebar-account" data-swap="account">
                 <span class="avatar">{{ $staff->initials }}</span>
                 <div class="grow" style="min-width:0;">
                     <strong class="od-truncate">{{ $staff->name }}</strong>
@@ -118,16 +118,16 @@
                     <button type="button" class="icon-btn mobile-sidebar-toggle" id="kasir-sidebar-toggle" aria-label="Buka menu panel staf" aria-controls="kasir-sidebar" aria-expanded="false">
                         <x-icon name="menu" />
                     </button>
-                    <span data-panel-swap="panel">{{ $panelName }}</span>
+                    <span data-swap="panel">{{ $panelName }}</span>
                     <x-icon name="chevron" style="--od-icon-size:14px;" />
-                    <strong style="color:var(--ink);" data-panel-swap="heading">{{ $heading }}</strong>
+                    <strong style="color:var(--ink);" data-swap="heading">{{ $heading }}</strong>
                 </div>
                 <div class="header-actions">
                     <span class="tiny muted">{{ now()->translatedFormat('l, d F Y') }}</span>
                 </div>
             </header>
 
-            <main id="main" class="workspace-content" data-panel-swap="main">
+            <main id="main" class="workspace-content" data-swap="main" @if(session('_flash.old')) data-flash @endif>
                 @if(session('success'))
                     <div class="notice success" style="margin-bottom:24px;" role="status">
                         <x-icon name="check" />
@@ -169,7 +169,7 @@
             });
         });
     </script>
-    <x-panel-navigation />
-    <div id="page-scripts">@stack('scripts')</div>
+    <x-instant-navigation />
+    <div id="page-scripts" data-swap="scripts">@stack('scripts')</div>
 </body>
 </html>

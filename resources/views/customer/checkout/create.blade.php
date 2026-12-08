@@ -240,7 +240,7 @@
 
     @push('scripts')
     <script>
-        document.addEventListener('DOMContentLoaded', function() {
+        (function () {
             const step1 = document.getElementById('step-1');
             const step2 = document.getElementById('step-2');
             const step3 = document.getElementById('step-3');
@@ -312,7 +312,7 @@
                 tab2.classList.add('active');
                 window.scrollTo({ top: 120, behavior: 'smooth' });
             });
-        });
+        })();
     </script>
     @endpush
 </x-layouts.app>

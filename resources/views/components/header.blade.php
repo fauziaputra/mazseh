@@ -1,4 +1,4 @@
-<header class="site-header">
+<header class="site-header" data-swap="header">
     <div class="container header-inner">
         <a class="brand" href="{{ route('home') }}">
             <div>
@@ -27,7 +27,7 @@
 
         <div class="header-actions">
             @auth
-                <a href="{{ Auth::user()->canAccessKasirPanel() ? route('staff.settings.edit') : route('profile.edit') }}" class="btn btn-outline" style="gap:8px;">
+                <a href="{{ Auth::user()->canAccessKasirPanel() ? route('staff.settings.edit') : route('profile.edit') }}" class="btn btn-outline account-button" style="gap:8px;" aria-label="Akun {{ Auth::user()->name }}">
                     <x-icon name="user" />
                     <span>{{ Str::words(Auth::user()->name, 1, '') }}</span>
                 </a>

@@ -11,11 +11,12 @@
     <link rel="stylesheet" href="{{ asset('css/mazseh.css') }}">
     @stack('styles')
 </head>
-<body>
+<body data-layout="public">
     <a class="skip-link" href="#main">Lewati ke konten utama</a>
 
     <x-header />
 
+    <div data-swap="flash">
     @if(session('success'))
         <div class="container" style="padding-top:20px;">
             <div class="notice success">
@@ -34,7 +35,9 @@
         </div>
     @endif
 
-    <main id="main">
+    </div>
+
+    <main id="main" data-swap="main" @if(session('_flash.old')) data-flash @endif>
         {{ $slot }}
     </main>
 
@@ -43,17 +46,15 @@
     <x-ai-chatbot />
 
     <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            const menuBtn = document.getElementById('menu-toggle');
-            const mainNav = document.getElementById('main-nav');
-            if (menuBtn && mainNav) {
-                menuBtn.addEventListener('click', function() {
-                    const isOpen = mainNav.classList.toggle('is-open');
-                    menuBtn.setAttribute('aria-expanded', isOpen);
-                });
+        document.addEventListener('click', function(event) {
+            const menuBtn = event.target.closest('#menu-toggle');
+            if (menuBtn) {
+                const isOpen = document.getElementById('main-nav').classList.toggle('is-open');
+                menuBtn.setAttribute('aria-expanded', isOpen);
             }
         });
     </script>
-    @stack('scripts')
+    <x-instant-navigation />
+    <div id="page-scripts" data-swap="scripts">@stack('scripts')</div>
 </body>
 </html>

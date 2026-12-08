@@ -219,7 +219,7 @@
 
     @push('scripts')
     <script>
-        document.addEventListener('DOMContentLoaded', function () {
+        (function () {
             const carSelect = document.getElementById('id_mobil');
             const versiInput = document.getElementById('versi');
             const customerSelect = document.getElementById('user_id');
@@ -264,7 +264,7 @@
                 syncCustomerDocNotice();
             });
             syncCustomerDocNotice();
-        });
+        })();
     </script>
     @endpush
 </x-layouts.staff>

@@ -173,4 +173,41 @@ class CustomerFlowTest extends TestCase
         $this->assertSame($kasir->id, $pembayaran->fresh()->kasir_id);
         $this->assertSame('dikonfirmasi', $transaksi->fresh()->status_pesanan);
     }
+
+    /**
+     * Riwayat pada detail pesanan harus mengikuti status pesanan terkini.
+     */
+    public function test_riwayat_pesanan_mengikuti_status_pesanan(): void
+    {
+        $user = User::where('email', 'pelanggan@mazseh.demo')->firstOrFail();
+        $order = Transaksi::create([
+            'user_id' => $user->id,
+            'id_mobil' => KatalogMobil::where('slug', 'avanza')->firstOrFail()->id_mobil,
+            'kode_booking' => 'MZS-RIWAYAT',
+            'tanggal_mulai' => '2027-03-01',
+            'tanggal_selesai' => '2027-03-03',
+            'waktu_ambil' => '09:00',
+            'total_harga' => 700000,
+            'status_pesanan' => 'menunggu_pembayaran',
+            'titik_jemput' => 'Pool MAZSEH',
+            'waktu_pesan' => now(),
+        ]);
+
+        $expectedTexts = [
+            'menunggu_pembayaran' => 'Menunggu pembayaran terverifikasi.',
+            'dikonfirmasi' => 'Unit siap diserahterimakan.',
+            'sedang_disewa' => 'Unit sedang disewa.',
+            'selesai' => 'Unit sudah dikembalikan. Sewa selesai.',
+            'dibatalkan' => 'Pesanan dibatalkan sebelum pembayaran diterima',
+        ];
+
+        foreach ($expectedTexts as $status => $text) {
+            $order->update(['status_pesanan' => $status]);
+            $page = $this->actingAs($user)->get('/orders/'.$order->id_transaksi)->assertOk()->assertSee($text);
+
+            if ($status !== 'menunggu_pembayaran') {
+                $page->assertDontSee('Menunggu pembayaran terverifikasi.');
+            }
+        }
+    }
 }

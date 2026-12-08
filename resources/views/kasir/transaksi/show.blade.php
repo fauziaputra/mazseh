@@ -359,7 +359,7 @@
                     </form>
                 @endif
 
-                <a href="{{ route('kasir.transaksi.receipt', $order->id_transaksi) }}" class="btn btn-outline wfull">
+                <a href="{{ route('kasir.transaksi.receipt', $order->id_transaksi) }}" data-full-load class="btn btn-outline wfull">
                     <x-icon name="print" />
                     <span>Lihat / Cetak Kuitansi</span>
                 </a>
@@ -402,7 +402,7 @@
     @if(session('walkin_credentials') || $canReschedule)
         @push('scripts')
         <script>
-            document.addEventListener('DOMContentLoaded', function () {
+            (function () {
                 const copyBtn = document.getElementById('btn-copy-walkin-credentials');
                 if (copyBtn && navigator.clipboard) {
                     copyBtn.addEventListener('click', function () {
@@ -524,7 +524,7 @@
                 startInput?.addEventListener('change', updateSummary);
                 endInput?.addEventListener('change', updateSummary);
                 updateSummary();
-            });
+            })();
         </script>
         @endpush
     @endif

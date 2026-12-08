@@ -7,6 +7,10 @@
         $isPaid = (bool) $payment?->isPaid();
         $isAwaitingVerification = (bool) $payment?->isAwaitingVerification();
         $isRejected = (bool) $payment?->isRejected();
+        $isCancelled = $order->status_pesanan === 'dibatalkan';
+        $isFinished = $order->status_pesanan === 'selesai';
+        $isConfirmed = in_array($order->status_pesanan, ['dikonfirmasi', 'sedang_disewa', 'selesai'], true);
+        $returnSchedule = $order->tanggal_selesai->translatedFormat('d M Y') . ', ' . $order->waktu_ambil . ' WIB';
     @endphp
 
     <div class="container">
@@ -113,6 +117,10 @@
                                 <p>
                                     @if($isPaid)
                                         Lunas via {{ $payment->metode_pembayaran }}, diverifikasi {{ ($payment->waktu_verifikasi ?? $payment->waktu_bayar)?->translatedFormat('d M Y, H:i') ?? '-' }} WIB
+                                    @elseif($isCancelled && $isAwaitingVerification)
+                                        Konfirmasi via {{ $payment->metode_pembayaran }} belum diverifikasi kasir saat pesanan dibatalkan
+                                    @elseif($isCancelled)
+                                        Pesanan dibatalkan sebelum pembayaran diterima
                                     @elseif($isAwaitingVerification)
                                         Konfirmasi via {{ $payment->metode_pembayaran }} terkirim {{ $payment->waktu_bayar->translatedFormat('d M Y, H:i') }} WIB, menunggu verifikasi kasir
                                     @elseif($isRejected)
@@ -124,14 +132,34 @@
                             </div>
                         </li>
                         <li>
-                            <span class="timeline-icon {{ $order->status_pesanan === 'dikonfirmasi' ? 'done' : '' }}">
-                                <x-icon name="{{ $order->status_pesanan === 'dikonfirmasi' ? 'check' : 'clock' }}" />
+                            <span class="timeline-icon {{ $isConfirmed ? 'done' : '' }}">
+                                <x-icon name="{{ $isConfirmed ? 'check' : ($isCancelled ? 'close' : 'clock') }}" />
                             </span>
                             <div>
                                 <strong>Konfirmasi Serah-Terima Armada</strong>
-                                <p>{{ $order->status_pesanan === 'dikonfirmasi' ? 'Pesanan dikonfirmasi. Unit siap diserahterimakan.' : ($order->status_pesanan === 'dibatalkan' ? 'Pesanan telah dibatalkan.' : 'Menunggu pembayaran terverifikasi.') }}</p>
+                                <p>{{ match ($order->status_pesanan) {
+                                    'dikonfirmasi' => 'Pesanan dikonfirmasi. Unit siap diserahterimakan.',
+                                    'sedang_disewa', 'selesai' => 'Unit sudah diserahterimakan kepada penyewa.',
+                                    'dibatalkan' => 'Pesanan telah dibatalkan.',
+                                    default => 'Menunggu pembayaran terverifikasi.',
+                                } }}</p>
                             </div>
                         </li>
+                        @unless($isCancelled)
+                            <li>
+                                <span class="timeline-icon {{ $isFinished ? 'done' : '' }}">
+                                    <x-icon name="{{ $isFinished ? 'check' : 'clock' }}" />
+                                </span>
+                                <div>
+                                    <strong>Pengembalian Armada</strong>
+                                    <p>{{ match ($order->status_pesanan) {
+                                        'selesai' => 'Unit sudah dikembalikan. Sewa selesai.',
+                                        'sedang_disewa' => 'Unit sedang disewa. Jadwal pengembalian ' . $returnSchedule . '.',
+                                        default => 'Dijadwalkan ' . $returnSchedule . '.',
+                                    } }}</p>
+                                </div>
+                            </li>
+                        @endunless
                     </ol>
                 </div>
             </div>
@@ -210,16 +238,18 @@
 
     @push('scripts')
     <script>
-        const cancelModal = document.getElementById('cancel-modal');
-        const openBtn = document.getElementById('btn-open-cancel');
-        const closeBtn = document.getElementById('btn-close-cancel');
-        const dismissBtn = document.getElementById('btn-cancel-dismiss');
+        (function () {
+            const cancelModal = document.getElementById('cancel-modal');
+            const openBtn = document.getElementById('btn-open-cancel');
+            const closeBtn = document.getElementById('btn-close-cancel');
+            const dismissBtn = document.getElementById('btn-cancel-dismiss');
 
-        if (openBtn && cancelModal) {
-            openBtn.addEventListener('click', () => cancelModal.showModal());
-            closeBtn?.addEventListener('click', () => cancelModal.close());
-            dismissBtn?.addEventListener('click', () => cancelModal.close());
-        }
+            if (openBtn && cancelModal) {
+                openBtn.addEventListener('click', () => cancelModal.showModal());
+                closeBtn?.addEventListener('click', () => cancelModal.close());
+                dismissBtn?.addEventListener('click', () => cancelModal.close());
+            }
+        })();
     </script>
     @endpush
 </x-layouts.app>

@@ -23,6 +23,12 @@
             <a href="{{ route('orders.index', ['status' => 'dikonfirmasi']) }}" class="chip {{ request('status') === 'dikonfirmasi' ? 'active' : '' }}">
                 <span>Dikonfirmasi</span>
             </a>
+            <a href="{{ route('orders.index', ['status' => 'sedang_disewa']) }}" class="chip {{ request('status') === 'sedang_disewa' ? 'active' : '' }}">
+                <span>Sedang Disewa</span>
+            </a>
+            <a href="{{ route('orders.index', ['status' => 'selesai']) }}" class="chip {{ request('status') === 'selesai' ? 'active' : '' }}">
+                <span>Selesai</span>
+            </a>
             <a href="{{ route('orders.index', ['status' => 'dibatalkan']) }}" class="chip {{ request('status') === 'dibatalkan' ? 'active' : '' }}">
                 <span>Dibatalkan</span>
             </a>

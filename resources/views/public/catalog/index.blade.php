@@ -96,7 +96,7 @@
                         @foreach(request()->except('sort') as $key => $val)
                             <input type="hidden" name="{{ $key }}" value="{{ $val }}">
                         @endforeach
-                        <select aria-label="Urutkan mobil" name="sort" onchange="document.getElementById('sort-form').submit()">
+                        <select aria-label="Urutkan mobil" name="sort" onchange="this.form.requestSubmit()">
                             <option value="Pilihan MAZSEH" {{ request('sort') === 'Pilihan MAZSEH' ? 'selected' : '' }}>Pilihan MAZSEH</option>
                             <option value="Harga terendah" {{ request('sort') === 'Harga terendah' ? 'selected' : '' }}>Harga terendah</option>
                             <option value="Harga tertinggi" {{ request('sort') === 'Harga tertinggi' ? 'selected' : '' }}>Harga tertinggi</option>

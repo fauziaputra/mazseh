@@ -19,7 +19,7 @@
             </p>
         </div>
         <div class="inline-actions">
-            <a href="{{ route('admin.laporan.export-csv', $queryParams) }}" class="btn btn-outline">
+            <a href="{{ route('admin.laporan.export-csv', $queryParams) }}" data-full-load class="btn btn-outline">
                 <x-icon name="download" />
                 <span>Export CSV</span>
             </a>

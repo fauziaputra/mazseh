@@ -102,7 +102,7 @@
                             <td class="text-right">
                                 <div class="inline-actions" style="justify-content:flex-end;">
                                     <a href="{{ route('kasir.transaksi.show', $item->id_transaksi) }}" class="btn btn-outline btn-small">Detail</a>
-                                    <a href="{{ route('kasir.transaksi.receipt', $item->id_transaksi) }}" class="btn btn-ghost btn-small">Kuitansi</a>
+                                    <a href="{{ route('kasir.transaksi.receipt', $item->id_transaksi) }}" data-full-load class="btn btn-ghost btn-small">Kuitansi</a>
                                 </div>
                             </td>
                         </tr>
