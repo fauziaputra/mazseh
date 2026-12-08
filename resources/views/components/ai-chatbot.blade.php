@@ -8,19 +8,15 @@
     ];
 @endphp
 
-<button type="button" class="ai-fab" id="ai-chat-toggle" aria-label="Buka Asisten AI MAZSEH" aria-controls="ai-chat-window" aria-expanded="false">
-    <span class="ai-orb" aria-hidden="true">
-        <x-icon name="spark" />
-    </span>
-    <span class="ai-fab-label">Tanya AI MAZSEH</span>
-    <span class="ai-status-dot" aria-hidden="true"></span>
+<button type="button" class="ai-fab" id="ai-chat-toggle" aria-label="Buka Asisten AI MAZSEH" aria-controls="ai-chat-window" aria-expanded="false" title="Tanya Asisten MAZSEH">
+    <x-chat-mark />
 </button>
 
 <section class="ai-window" id="ai-chat-window" data-state="closed" role="dialog" aria-modal="false" aria-labelledby="ai-chat-title" inert>
     <header class="ai-header">
-        <span class="ai-orb ai-orb-lg" aria-hidden="true">
-            <x-icon name="spark" />
-        </span>
+        <button type="button" class="ai-pet" aria-label="Elus robot MAZSEH" title="Elus aku">
+            <x-chat-mark pettable />
+        </button>
         <div class="ai-header-text">
             <strong id="ai-chat-title">Asisten MAZSEH</strong>
             <span><span class="ai-status-dot" aria-hidden="true"></span> Online &middot; siap 24 jam</span>
@@ -37,9 +33,9 @@
 
     <div class="ai-body" id="ai-chat-body" aria-live="polite">
         <div class="ai-welcome">
-            <span class="ai-orb ai-orb-xl" aria-hidden="true">
-                <x-icon name="spark" />
-            </span>
+            <button type="button" class="ai-pet" aria-label="Elus robot MAZSEH" title="Elus aku">
+                <x-chat-mark pettable />
+            </button>
             <h2>Halo! Mau ke mana hari ini?</h2>
             <p>Tanyakan rekomendasi mobil, ketersediaan unit, tarif, atau syarat sewa. Saya jawab dalam hitungan detik.</p>
         </div>
@@ -127,8 +123,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
         windowEl.dataset.state = isOpen ? 'open' : 'closed';
         windowEl.toggleAttribute('inert', !isOpen);
-        toggle.classList.toggle('is-hidden', isOpen);
         toggle.setAttribute('aria-expanded', String(isOpen));
+        toggle.setAttribute('aria-label', isOpen ? 'Tutup Asisten AI MAZSEH' : 'Buka Asisten AI MAZSEH');
+        toggle.title = isOpen ? 'Tutup chat' : 'Tanya Asisten MAZSEH';
         rememberOpenState(isOpen);
 
         if (isOpen) {
@@ -144,6 +141,47 @@ document.addEventListener('DOMContentLoaded', function () {
                 toggle.classList.remove('is-instant');
             }));
         }
+    }
+
+    function replayAnimation(element, className) {
+        element.classList.remove(className);
+        void element.offsetWidth;
+        element.classList.add(className);
+    }
+
+    /** Mata robot melirik ke arah cursor, hanya untuk perangkat dengan mouse. */
+    function followCursor() {
+        const canFollow = window.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+        let pointer = null;
+        let frame = 0;
+
+        function look() {
+            frame = 0;
+            document.querySelectorAll('.chat-mark').forEach(mark => {
+                let x = 0;
+                let y = 0;
+                if (pointer && canFollow.matches) {
+                    const box = mark.getBoundingClientRect();
+                    const dx = pointer.x - (box.left + box.width / 2);
+                    const dy = pointer.y - (box.top + box.height / 2);
+                    const reach = Math.max(Math.hypot(dx, dy), 120);
+                    x = dx / reach;
+                    y = dy / reach;
+                }
+                mark.style.setProperty('--look-x', x.toFixed(3));
+                mark.style.setProperty('--look-y', y.toFixed(3));
+            });
+        }
+
+        function queueLook(nextPointer) {
+            pointer = nextPointer;
+            frame = frame || requestAnimationFrame(look);
+        }
+
+        document.addEventListener('pointermove', (event) => {
+            if (event.pointerType === 'mouse') queueLook({ x: event.clientX, y: event.clientY });
+        }, { passive: true });
+        document.documentElement.addEventListener('pointerleave', () => queueLook(null));
     }
 
     function bindQuickPrompts() {
@@ -193,7 +231,27 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     } catch (e) {}
 
-    toggle.addEventListener('click', () => setOpen(windowEl.dataset.state !== 'open'));
+    toggle.addEventListener('click', () => {
+        replayAnimation(toggle, 'is-tapped');
+        setOpen(windowEl.dataset.state !== 'open');
+    });
+    toggle.addEventListener('animationend', (event) => {
+        if (event.animationName === 'mark-hop') toggle.classList.remove('is-tapped');
+    });
+    followCursor();
+
+    windowEl.addEventListener('click', (event) => {
+        const pet = event.target.closest('.ai-pet');
+        if (pet) replayAnimation(pet, 'is-petted');
+    });
+    windowEl.addEventListener('mousedown', (event) => {
+        // Fokus tetap di kolom pesan saat robot dielus
+        if (event.target.closest('.ai-pet')) event.preventDefault();
+    });
+    windowEl.addEventListener('animationend', (event) => {
+        if (event.animationName === 'mark-pet') event.target.closest('.ai-pet').classList.remove('is-petted');
+    });
+
     closeBtn.addEventListener('click', () => setOpen(false));
     windowEl.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') setOpen(false);
