@@ -79,6 +79,8 @@ class RegisterRequest extends FormRequest
             'password.max' => 'Kata sandi maksimal 255 karakter.',
             'password.confirmed' => 'Konfirmasi kata sandi tidak cocok.',
             'password.min' => 'Kata sandi minimal terdiri dari 8 karakter.',
+            'password.password.letters' => 'Kata sandi harus memuat minimal satu huruf.',
+            'password.password.numbers' => 'Kata sandi harus memuat minimal satu angka.',
             'consent.accepted' => 'Anda harus menyetujui syarat & ketentuan serta kebijakan privasi.',
         ];
     }

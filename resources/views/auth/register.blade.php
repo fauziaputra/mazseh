@@ -1,63 +1,33 @@
-<x-layouts.app title="Daftar Akun | MAZSEH">
-    <div class="auth-wrap">
-        <section class="auth-story">
-            <div class="eyebrow" style="color:#ffad70">Perjalanan dimulai di sini</div>
-            <h1>Satu akun.<br>Banyak tujuan.</h1>
-            <p>Daftar sekarang untuk kemudahan pemesanan sewa mobil, upload verifikasi dokumen sekali jalan, dan nikmati diskon khusus member.</p>
-            <img src="{{ asset('assets/zenix.png') }}" width="600" height="400" alt="Toyota Innova Zenix">
-        </section>
+<x-auth-shell
+    title="Daftar Akun | MAZSEH"
+    heading="Buat akun MAZSEH"
+    intro="Cukup sekali. Setelah itu tinggal pilih mobil dan tanggal."
+>
+    @error('consent')
+        <div class="notice error error-summary" role="alert">
+            <x-icon name="info" />
+            <span>{{ $message }}</span>
+        </div>
+    @enderror
 
-        <section class="auth-form-wrap">
-            <div class="auth-form">
-                <h1 tabindex="-1">Buat akun MAZSEH</h1>
-                <p>Lengkapi formulir singkat berikut untuk mulai menyewa mobil pilihan Anda.</p>
+    <form action="{{ route('register.post') }}" method="POST">
+        @csrf
+        <div class="auth-pair">
+            <x-auth-field name="name" label="Nama lengkap" autocomplete="name" maxlength="80" />
+            <x-auth-field name="phone" label="Nomor WhatsApp" type="tel" autocomplete="tel" minlength="8" maxlength="20" />
+        </div>
+        <x-auth-field name="email" label="Alamat email" type="email" autocomplete="email" maxlength="255" />
+        <div class="auth-pair">
+            <x-auth-field name="password" label="Kata sandi" type="password" hint="Min. 8 karakter, huruf + angka" autocomplete="new-password" minlength="8" maxlength="255" />
+            <x-auth-field name="password_confirmation" label="Ulangi kata sandi" type="password" autocomplete="new-password" minlength="8" maxlength="255" />
+        </div>
 
-                @if($errors->any())
-                    <div class="notice error error-summary" style="margin-bottom:20px;">
-                        <x-icon name="info" />
-                        <span>{{ $errors->first() }}</span>
-                    </div>
-                @endif
+        <label class="auth-check">
+            <input type="checkbox" name="consent" required checked>
+            <span>Saya menyetujui <a href="{{ route('terms') }}" target="_blank" class="auth-link">syarat & ketentuan</a> serta <a href="{{ route('privacy') }}" target="_blank" class="auth-link">kebijakan privasi</a> MAZSEH.</span>
+        </label>
 
-                <form action="{{ route('register.post') }}" method="POST">
-                    @csrf
-                    <div class="field">
-                        <label for="name">Nama lengkap *</label>
-                        <input id="name" name="name" type="text" value="{{ old('name') }}" required maxlength="80" autocomplete="name" placeholder="Nama Anda">
-                    </div>
+        <button type="submit" class="btn btn-primary wfull">Buat Akun</button>
+    </form>
 
-                    <div class="field">
-                        <label for="email">Alamat email *</label>
-                        <input id="email" name="email" type="email" value="{{ old('email') }}" required maxlength="255" autocomplete="email" placeholder="nama@email.com">
-                    </div>
-
-                    <div class="field">
-                        <label for="phone">Nomor telepon / WhatsApp *</label>
-                        <input id="phone" name="phone" type="tel" value="{{ old('phone') }}" required minlength="8" maxlength="20" placeholder="08xxxxxxxxxx">
-                    </div>
-
-                    <div class="field">
-                        <label for="password">Kata sandi *</label>
-                        <input id="password" name="password" type="password" required minlength="8" maxlength="255" placeholder="Minimal 8 karakter (huruf & angka)">
-                    </div>
-
-                    <div class="field">
-                        <label for="password_confirmation">Konfirmasi kata sandi *</label>
-                        <input id="password_confirmation" name="password_confirmation" type="password" required minlength="8" maxlength="255" placeholder="Ulangi kata sandi">
-                    </div>
-
-                    <label class="check-label">
-                        <input type="checkbox" name="consent" required checked>
-                        <span>Saya menyetujui <a href="{{ route('terms') }}" target="_blank" class="text-link" style="min-height:auto;">syarat & ketentuan</a> serta <a href="{{ route('privacy') }}" target="_blank" class="text-link" style="min-height:auto;">kebijakan privasi</a> MAZSEH.</span>
-                    </label>
-
-                    <button type="submit" class="btn btn-primary wfull" style="margin-top:16px;">Buat Akun</button>
-                </form>
-
-                <p class="small text-center spaced">
-                    Sudah memiliki akun? <a href="{{ route('login') }}" class="text-link" style="min-height:auto;">Masuk sekarang</a>
-                </p>
-            </div>
-        </section>
-    </div>
-</x-layouts.app>
+</x-auth-shell>
