@@ -260,6 +260,14 @@ dialog{max-width:560px;width:calc(100% - 32px);border:1px solid var(--line);padd
 .proof-empty strong{display:block;font-size:14px}
 .proof-empty p{margin-top:4px}
 .sidebar-account form{flex:none}
+.sidebar-nav{scrollbar-width:none;overscroll-behavior:contain;padding-bottom:24px;-webkit-mask-image:linear-gradient(to top,transparent,#000 24px);mask-image:linear-gradient(to top,transparent,#000 24px)}
+.sidebar-nav::-webkit-scrollbar{display:none}
+.sidebar-nav>*{flex:none}
+.sidebar-account{margin-top:0}
+@media(min-width:1024px) and (pointer:fine){.sidebar-nav{gap:2px}.sidebar-link{min-height:38px;padding-block:8px}.workspace-label{padding-block:12px 6px}}
+.workspace-content:focus,.workspace-content h1:focus{outline:none}
+.is-panel-loading:after{content:"";position:fixed;inset:0 0 auto;height:3px;z-index:100;background:var(--orange);transform:scaleX(0);transform-origin:left;animation:panel-loading 8s cubic-bezier(.1,.7,.2,1) 200ms forwards}
+@keyframes panel-loading{to{transform:scaleX(.92)}}
 .sidebar-account .icon-btn{width:40px;height:40px}
 @media(max-width:767px){.workspace-content .page-title>.btn{width:100%}.table-tools .inline-actions{width:100%}.table-tools .inline-actions select{flex:1}}
 .success-symbol.is-pending{background:var(--blue-soft);color:var(--blue)}
