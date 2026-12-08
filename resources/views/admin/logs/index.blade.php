@@ -71,7 +71,7 @@
                                 @endif
                             </td>
                             <td>
-                                <span class="badge {{ in_array($log->jenis_aksi, ['DELETE', 'LOGIN_FAILED', 'SQLI_ATTEMPT'], true) ? 'red' : ($log->jenis_aksi === 'UPDATE' ? 'amber' : 'green') }}">
+                                <span class="badge {{ $log->action_badge_class }}">
                                     {{ $log->jenis_aksi }}
                                 </span>
                             </td>

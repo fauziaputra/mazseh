@@ -123,7 +123,7 @@ class Transaksi extends Model
     public function getStatusBadgeClassAttribute(): string
     {
         return match ($this->status_pesanan) {
-            'dikonfirmasi' => 'green',
+            'dikonfirmasi' => 'purple',
             'sedang_disewa' => 'blue',
             'selesai' => 'green',
             'menunggu_pembayaran' => 'amber',

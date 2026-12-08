@@ -37,7 +37,7 @@
                     @elseif($isMaintenance)
                         <span class="badge amber"><x-icon name="wrench" /> Perawatan</span>
                     @else
-                        <span class="badge amber"><x-icon name="clock" /> Cek jadwal</span>
+                        <span class="badge blue"><x-icon name="clock" /> Cek jadwal</span>
                     @endif
                 </div>
 

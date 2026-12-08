@@ -15,7 +15,7 @@
     <div class="car-body">
         <div class="car-heading">
             <h3>{{ $car->merk_model }}</h3>
-            <span class="availability" @if(!$isAvailable || $isMaintenance) style="color:var(--amber)" @endif>
+            <span class="availability" @if($isMaintenance) style="color:var(--amber)" @elseif(!$isAvailable) style="color:var(--blue)" @endif>
                 @if($isAvailable && !$isMaintenance)
                     <x-icon name="check" />
                     <span>Tersedia</span>

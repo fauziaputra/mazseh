@@ -47,6 +47,21 @@ class LogActivity extends Model
     }
 
     /**
+     * Warna badge jenis aksi audit.
+     */
+    public function getActionBadgeClassAttribute(): string
+    {
+        return match ($this->jenis_aksi) {
+            'INSERT' => 'green',
+            'UPDATE' => 'blue',
+            'DELETE' => 'red',
+            'LOGIN_FAILED' => 'amber',
+            'SQLI_ATTEMPT' => 'danger',
+            default => 'gray',
+        };
+    }
+
+    /**
      * Relasi ke pengguna pelaku aksi.
      */
     public function user(): BelongsTo

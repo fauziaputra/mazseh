@@ -122,7 +122,7 @@
                         <strong class="small" style="display:block;">{{ $handover->mobil->merk_model }}</strong>
                         <span class="tiny muted">{{ $handover->kode_booking }} &bull; {{ $handover->user->name }}</span>
                     </div>
-                    <span class="badge {{ $handover->tanggal_mulai->isToday() ? 'green' : '' }}">
+                    <span class="badge {{ $handover->tanggal_mulai->isToday() ? 'amber' : '' }}">
                         <x-icon name="clock" />
                         {{ $handover->tanggal_mulai->isToday() ? 'Hari ini' : 'Besok' }}, {{ $handover->waktu_ambil }}
                     </span>
