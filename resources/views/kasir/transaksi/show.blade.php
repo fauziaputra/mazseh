@@ -51,11 +51,12 @@
                     <span>Email: <strong>{{ $credentials['email'] }}</strong></span>
                     <span>Password sementara: <code id="walkin-temp-password" style="padding:2px 8px; border-radius:4px; background:rgba(15,23,42,.08); font-weight:700; letter-spacing:.03em;">{{ $credentials['password'] }}</code></span>
                     <button type="button"
-                            class="btn btn-outline btn-small"
-                            id="btn-copy-walkin-credentials"
+                            class="btn btn-outline btn-small btn-icon"
+                            id="btn-copy-walkin-credentials" aria-label="Salin kredensial" title="Salin kredensial"
                             data-email="{{ $credentials['email'] }}"
                             data-password="{{ $credentials['password'] }}">
-                        Salin kredensial
+                        <x-icon name="copy" />
+                        <x-icon name="check" />
                     </button>
                 </div>
             </div>
@@ -281,10 +282,10 @@
                 @if($document && ($document->file_ktp || $document->file_sim))
                     <div class="inline-actions spaced">
                         @if($document->file_ktp)
-                            <a href="{{ route('files.document', [$customer->id, 'ktp']) }}" target="_blank" rel="noopener" class="btn btn-outline btn-small">Lihat KTP</a>
+                            <a href="{{ route('files.document', [$customer->id, 'ktp']) }}" target="_blank" rel="noopener" class="btn btn-outline btn-small" aria-label="Lihat KTP" title="Lihat KTP"><x-icon name="eye" /><span>KTP</span></a>
                         @endif
                         @if($document->file_sim)
-                            <a href="{{ route('files.document', [$customer->id, 'sim']) }}" target="_blank" rel="noopener" class="btn btn-outline btn-small">Lihat SIM</a>
+                            <a href="{{ route('files.document', [$customer->id, 'sim']) }}" target="_blank" rel="noopener" class="btn btn-outline btn-small" aria-label="Lihat SIM" title="Lihat SIM"><x-icon name="eye" /><span>SIM</span></a>
                         @endif
                     </div>
                 @endif
@@ -408,7 +409,9 @@
                     copyBtn.addEventListener('click', function () {
                         const text = 'Email: ' + copyBtn.dataset.email + '\nPassword sementara: ' + copyBtn.dataset.password;
                         navigator.clipboard.writeText(text).then(function () {
-                            copyBtn.textContent = 'Tersalin!';
+                            copyBtn.classList.add('is-copied');
+                            copyBtn.title = 'Tersalin';
+                            copyBtn.setAttribute('aria-label', 'Kredensial tersalin');
                         });
                     });
                 }

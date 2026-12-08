@@ -104,7 +104,7 @@
                                 <small>{{ $item->referensi_pembayaran ?? 'Belum ada referensi' }}</small>
                                 @if($item->bukti_bayar)
                                     <small>
-                                        <a href="{{ route('files.payment', $item->id_pembayaran) }}" target="_blank" rel="noopener" class="text-link" style="min-height:auto;">Lihat bukti</a>
+                                        <a href="{{ route('files.payment', $item->id_pembayaran) }}" target="_blank" rel="noopener" class="text-link" style="min-height:auto; gap:4px;" title="Lihat bukti pembayaran"><x-icon name="eye" /><span>Bukti</span></a>
                                     </small>
                                 @endif
                             </td>
@@ -134,11 +134,11 @@
                                         <div class="inline-actions">
                                             <button type="submit" name="keputusan" value="terima" class="btn btn-primary btn-small">Terima</button>
                                             <button type="submit" name="keputusan" value="tolak" class="btn btn-outline btn-small" style="color:var(--red);">Tolak</button>
-                                            <a href="{{ route('kasir.payments.show', $item->id_pembayaran) }}" class="btn btn-ghost btn-small">Detail</a>
+                                            <a href="{{ route('kasir.payments.show', $item->id_pembayaran) }}" class="btn btn-ghost btn-small btn-icon" aria-label="Detail pembayaran" title="Detail pembayaran"><x-icon name="eye" /></a>
                                         </div>
                                     </form>
                                 @else
-                                    <a href="{{ route('kasir.payments.show', $item->id_pembayaran) }}" class="btn btn-outline btn-small">Detail</a>
+                                    <a href="{{ route('kasir.payments.show', $item->id_pembayaran) }}" class="btn btn-outline btn-small btn-icon" aria-label="Detail pembayaran" title="Detail pembayaran"><x-icon name="eye" /></a>
                                 @endif
                             </td>
                         </tr>
@@ -165,14 +165,12 @@
             @if($pembayaranList->hasPages())
                 <div class="inline-actions">
                     @if(! $pembayaranList->onFirstPage())
-                        <a href="{{ $pembayaranList->previousPageUrl() }}" class="btn btn-outline btn-small" rel="prev">
+                        <a href="{{ $pembayaranList->previousPageUrl() }}" class="btn btn-outline btn-small btn-icon" rel="prev" aria-label="Halaman sebelumnya" title="Halaman sebelumnya">
                             <x-icon name="back" />
-                            <span>Sebelumnya</span>
                         </a>
                     @endif
                     @if($pembayaranList->hasMorePages())
-                        <a href="{{ $pembayaranList->nextPageUrl() }}" class="btn btn-outline btn-small" rel="next">
-                            <span>Berikutnya</span>
+                        <a href="{{ $pembayaranList->nextPageUrl() }}" class="btn btn-outline btn-small btn-icon" rel="next" aria-label="Halaman berikutnya" title="Halaman berikutnya">
                             <x-icon name="arrow" />
                         </a>
                     @endif

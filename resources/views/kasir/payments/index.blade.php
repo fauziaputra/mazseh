@@ -85,9 +85,11 @@
                             </td>
                             <td class="text-right"><strong>{{ $payment->formatted_amount }}</strong></td>
                             <td class="text-right">
-                                <a href="{{ route('kasir.payments.show', $payment->id_pembayaran) }}" class="btn {{ $payment->isAwaitingVerification() && $order->status_pesanan === 'menunggu_pembayaran' ? 'btn-primary' : 'btn-outline' }} btn-small">
-                                    {{ $payment->isAwaitingVerification() && $order->status_pesanan === 'menunggu_pembayaran' ? 'Verifikasi' : 'Detail' }}
-                                </a>
+                                @if($payment->isAwaitingVerification() && $order->status_pesanan === 'menunggu_pembayaran')
+                                    <a href="{{ route('kasir.payments.show', $payment->id_pembayaran) }}" class="btn btn-primary btn-small">Verifikasi</a>
+                                @else
+                                    <a href="{{ route('kasir.payments.show', $payment->id_pembayaran) }}" class="btn btn-outline btn-small btn-icon" aria-label="Detail pembayaran" title="Detail pembayaran"><x-icon name="eye" /></a>
+                                @endif
                             </td>
                         </tr>
                     @empty
@@ -126,14 +128,12 @@
                             <span>Sebelumnya</span>
                         </span>
                     @else
-                        <a href="{{ $payments->previousPageUrl() }}" class="btn btn-outline btn-small" rel="prev">
+                        <a href="{{ $payments->previousPageUrl() }}" class="btn btn-outline btn-small btn-icon" rel="prev" aria-label="Halaman sebelumnya" title="Halaman sebelumnya">
                             <x-icon name="back" />
-                            <span>Sebelumnya</span>
                         </a>
                     @endif
                     @if($payments->hasMorePages())
-                        <a href="{{ $payments->nextPageUrl() }}" class="btn btn-outline btn-small" rel="next">
-                            <span>Berikutnya</span>
+                        <a href="{{ $payments->nextPageUrl() }}" class="btn btn-outline btn-small btn-icon" rel="next" aria-label="Halaman berikutnya" title="Halaman berikutnya">
                             <x-icon name="arrow" />
                         </a>
                     @else

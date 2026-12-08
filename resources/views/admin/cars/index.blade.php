@@ -62,7 +62,7 @@
                             </td>
                             <td class="text-right"><strong>{{ $car->formatted_price }}</strong></td>
                             <td class="text-right">
-                                <a href="{{ route('admin.cars.edit', $car->id_mobil) }}" class="btn btn-outline btn-small"><x-icon name="edit" /><span>Ubah</span></a>
+                                <a href="{{ route('admin.cars.edit', $car->id_mobil) }}" class="btn btn-outline btn-small btn-icon" aria-label="Ubah {{ $car->merk_model }}" title="Ubah {{ $car->merk_model }}"><x-icon name="edit" /></a>
                             </td>
                         </tr>
                     @empty

@@ -46,12 +46,11 @@
                                     <span class="badge {{ $cat->mobil_count > 0 ? 'blue' : '' }}">{{ $cat->mobil_count }} unit</span>
                                 </td>
                                 <td>
-                                    <form action="{{ route('admin.kategori.destroy', $cat->id_kategori) }}" method="POST" aria-label="Hapus kategori {{ $cat->nama_kategori }}">
+                                    <form action="{{ route('admin.kategori.destroy', $cat->id_kategori) }}" method="POST" data-confirm="Hapus kategori {{ $cat->nama_kategori }}? Tindakan ini tidak dapat dibatalkan." aria-label="Hapus kategori {{ $cat->nama_kategori }}">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="btn btn-outline btn-small" style="color:var(--red);">
+                                        <button type="submit" class="btn btn-outline btn-small btn-icon" style="color:var(--red);" aria-label="Hapus kategori {{ $cat->nama_kategori }}" title="Hapus kategori {{ $cat->nama_kategori }}">
                                             <x-icon name="trash" />
-                                            <span>Hapus</span>
                                         </button>
                                     </form>
                                 </td>

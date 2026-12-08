@@ -1,4 +1,6 @@
-<header class="site-header" data-swap="header">
+@php($isAuthPage = request()->routeIs('login', 'register', 'forgot-password'))
+
+<header class="site-header {{ $isAuthPage ? 'is-immersive' : '' }}" data-swap="header">
     <div class="container header-inner">
         <a class="brand" href="{{ route('home') }}">
             <div>
@@ -20,8 +22,6 @@
                 @else
                     <a href="{{ route('orders.index') }}" class="nav-link {{ request()->routeIs('orders.*') ? 'active' : '' }}">Pesanan Saya</a>
                 @endif
-            @else
-                <a href="{{ route('login') }}" class="nav-link {{ request()->routeIs('login') ? 'active' : '' }}">Akun Saya</a>
             @endauth
         </nav>
 
@@ -38,8 +38,9 @@
                     </button>
                 </form>
             @else
-                <a href="{{ route('login') }}" class="btn btn-ghost">Masuk</a>
-                <a href="{{ route('register') }}" class="btn btn-dark register-button">Daftar</a>
+                @unless($isAuthPage)
+                    <a href="{{ route('login') }}" class="btn btn-dark" data-preload>Masuk / Daftar</a>
+                @endunless
             @endauth
 
             <button type="button" class="icon-btn mobile-menu-button" id="menu-toggle" aria-label="Buka menu navigasi" aria-expanded="false">

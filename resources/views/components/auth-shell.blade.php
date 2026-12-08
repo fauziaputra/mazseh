@@ -13,6 +13,16 @@
 
             <h1 tabindex="-1">{{ $heading }}</h1>
             <p class="auth-intro">{{ $intro }}</p>
+
+            @foreach(['success' => 'check', 'error' => 'info'] as $type => $icon)
+                @if(session($type))
+                    <div class="notice {{ $type }} error-summary" role="status">
+                        <x-icon :name="$icon" />
+                        <span>{{ session($type) }}</span>
+                    </div>
+                @endif
+            @endforeach
+
             {{ $slot }}
         </section>
     </div>
@@ -22,16 +32,6 @@
         (function () {
             const wrap = document.getElementById('auth-wrap');
             const form = wrap.querySelector('form');
-
-            wrap.querySelectorAll('[data-reveal]').forEach(button => {
-                button.addEventListener('click', () => {
-                    const field = document.getElementById(button.dataset.reveal);
-                    const isShown = field.type === 'password';
-                    field.type = isShown ? 'text' : 'password';
-                    button.textContent = isShown ? 'Tutup' : 'Lihat';
-                    button.setAttribute('aria-pressed', String(isShown));
-                });
-            });
 
             wrap.querySelectorAll('.demo-btn').forEach(button => {
                 button.addEventListener('click', () => {

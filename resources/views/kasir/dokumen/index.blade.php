@@ -79,12 +79,12 @@
                             <td>
                                 <div class="inline-actions">
                                     @if($item->file_ktp)
-                                        <a href="{{ route('files.document', [$item->user_id, 'ktp']) }}" target="_blank" rel="noopener" class="btn btn-outline btn-small">Lihat KTP</a>
+                                        <a href="{{ route('files.document', [$item->user_id, 'ktp']) }}" target="_blank" rel="noopener" class="btn btn-outline btn-small" aria-label="Lihat KTP" title="Lihat KTP"><x-icon name="eye" /><span>KTP</span></a>
                                     @else
                                         <span class="tiny muted">KTP belum ada</span>
                                     @endif
                                     @if($item->file_sim)
-                                        <a href="{{ route('files.document', [$item->user_id, 'sim']) }}" target="_blank" rel="noopener" class="btn btn-outline btn-small">Lihat SIM</a>
+                                        <a href="{{ route('files.document', [$item->user_id, 'sim']) }}" target="_blank" rel="noopener" class="btn btn-outline btn-small" aria-label="Lihat SIM" title="Lihat SIM"><x-icon name="eye" /><span>SIM</span></a>
                                     @else
                                         <span class="tiny muted">SIM belum ada</span>
                                     @endif
@@ -131,14 +131,12 @@
             @if($dokumenList->hasPages())
                 <div class="inline-actions">
                     @if(! $dokumenList->onFirstPage())
-                        <a href="{{ $dokumenList->previousPageUrl() }}" class="btn btn-outline btn-small" rel="prev">
+                        <a href="{{ $dokumenList->previousPageUrl() }}" class="btn btn-outline btn-small btn-icon" rel="prev" aria-label="Halaman sebelumnya" title="Halaman sebelumnya">
                             <x-icon name="back" />
-                            <span>Sebelumnya</span>
                         </a>
                     @endif
                     @if($dokumenList->hasMorePages())
-                        <a href="{{ $dokumenList->nextPageUrl() }}" class="btn btn-outline btn-small" rel="next">
-                            <span>Berikutnya</span>
+                        <a href="{{ $dokumenList->nextPageUrl() }}" class="btn btn-outline btn-small btn-icon" rel="next" aria-label="Halaman berikutnya" title="Halaman berikutnya">
                             <x-icon name="arrow" />
                         </a>
                     @endif

@@ -242,7 +242,7 @@
                                 <span class="badge {{ $rental->status_badge_class }}">{{ $rental->status_label }}</span>
                             </td>
                             <td class="text-right">
-                                <a href="{{ route('kasir.transaksi.show', $rental->id_transaksi) }}" class="btn btn-outline btn-small">Detail</a>
+                                <a href="{{ route('kasir.transaksi.show', $rental->id_transaksi) }}" class="btn btn-outline btn-small btn-icon" aria-label="Detail {{ $rental->kode_booking }}" title="Detail {{ $rental->kode_booking }}"><x-icon name="eye" /></a>
                             </td>
                         </tr>
                     @empty

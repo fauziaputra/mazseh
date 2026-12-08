@@ -46,13 +46,19 @@
 
                 <div class="field">
                     <label for="password">Kata Sandi <span aria-hidden="true">*</span></label>
-                    <input id="password" name="password" type="password" minlength="8" required autocomplete="new-password" aria-describedby="password-hint" @error('password') aria-invalid="true" @enderror>
+                    <div class="password-field">
+                        <input id="password" name="password" type="password" minlength="8" required autocomplete="new-password" aria-describedby="password-hint" @error('password') aria-invalid="true" @enderror>
+                        <x-password-toggle for="password" />
+                    </div>
                     <span id="password-hint" class="hint">Minimal 8 karakter.</span>
                 </div>
 
                 <div class="field">
                     <label for="password_confirmation">Konfirmasi Kata Sandi <span aria-hidden="true">*</span></label>
-                    <input id="password_confirmation" name="password_confirmation" type="password" minlength="8" required autocomplete="new-password">
+                    <div class="password-field">
+                        <input id="password_confirmation" name="password_confirmation" type="password" minlength="8" required autocomplete="new-password">
+                        <x-password-toggle for="password_confirmation" />
+                    </div>
                 </div>
 
                 <div class="field">

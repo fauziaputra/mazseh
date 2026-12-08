@@ -49,15 +49,32 @@ dialog{max-width:560px;width:calc(100% - 32px);border:1px solid var(--line);padd
 @media print{body{background:white;font-size:11px}.site-header,.site-footer,.sidebar,.workspace-header,.workspace-footer,.btn,.icon-btn,.text-link,.table-tools,.report-filters,.toast,.no-print,.breadcrumbs,.sidebar-scrim{display:none!important}.workspace{display:block}.workspace-content,.container{width:100%;max-width:none;padding:0;margin:0}.panel,.table-panel,.stat-card{box-shadow:none;break-inside:avoid}.table-scroll{overflow:visible}.print-only{display:block}.two-col{display:block}.two-col>.panel{margin-top:16px}.stats-grid{grid-template-columns:repeat(4,1fr)}th,td{padding:8px}.section{padding-block:12px}a{color:inherit}.page-title h1{font-size:24px}@page{margin:14mm;size:A4}}
 
 
-/* AUTH: satu kartu di atas latar navy; tab memakai garis oranye yang sama dengan navbar */
-.auth-wrap{display:flex;justify-content:center;align-items:flex-start;min-height:calc(100dvh - 89px);padding:40px 24px 64px;background:var(--ink)}
-.auth-card{width:100%;max-width:496px;padding:0 48px 44px;border-radius:16px;background:#fff}
+/* Tombol yang maknanya cukup dari icon; nama tetap ada lewat aria-label dan title */
+.btn-icon{width:40px;padding:0}
+.btn-icon .od-icon{--od-icon-size:18px}
+.inline-actions:has(>.btn-icon):not(:has(>.btn:not(.btn-icon))){flex-wrap:nowrap}
+#btn-copy-walkin-credentials:not(.is-copied) .od-icon:last-child,#btn-copy-walkin-credentials.is-copied .od-icon:first-child{display:none}
+.password-field{position:relative}
+.password-field input:has(+.password-toggle){padding-right:52px}
+.password-toggle{position:absolute;top:50%;right:3px;display:grid;place-items:center;width:44px;height:40px;transform:translateY(-50%);padding:0;border:0;border-radius:7px;background:none;color:var(--sub)}
+.password-toggle[aria-pressed=false] .od-icon:last-child,.password-toggle[aria-pressed=true] .od-icon:first-child{display:none}
+@media(hover:hover){.password-toggle:hover{color:var(--ink)}}
+
+/* AUTH: satu kartu di atas jalan raya malam; tab memakai garis oranye yang sama dengan navbar */
+.site-header.is-immersive{position:absolute;inset:0 0 auto;border:0;background:none;color:#fff}
+.is-immersive .brand-caption{color:#c3cddc}
+.is-immersive .public-nav:not(.is-open) .nav-link{color:#dbe3ee}
+.is-immersive .icon-btn{border-color:#ffffff40;background:#0b1120b3}
+@media(min-width:768px){.is-immersive .header-actions{min-width:143px}}
+.is-immersive+[data-swap=flash]{display:none}
+.auth-wrap{display:flex;justify-content:center;align-items:flex-start;min-height:100dvh;padding:128px 24px 72px;background:#090d18 url(/assets/malam.webp) center/cover no-repeat}
+.auth-card{width:100%;max-width:496px;padding:0 48px 44px;border-radius:20px;background:#fff;box-shadow:0 40px 100px -20px #000c}
 .auth-tabs{display:grid;grid-template-columns:1fr 1fr;margin:0 -48px 32px;border-bottom:1px solid var(--line)}
-.auth-tabs a{position:relative;display:grid;place-items:center;min-height:60px;border-radius:16px 16px 0 0;color:var(--sub);font-size:15px;font-weight:600}
+.auth-tabs a{position:relative;display:grid;place-items:center;min-height:60px;border-radius:20px 20px 0 0;color:var(--sub);font-size:15px;font-weight:600}
 .auth-tabs a:focus-visible{outline-offset:-6px}
 .auth-tabs [aria-current]{color:var(--ink);font-weight:700}
 .auth-tabs [aria-current]:after{content:"";position:absolute;right:48px;bottom:-1px;left:48px;height:3px;border-radius:2px;background:var(--orange)}
-.auth-card>h1{font-size:30px;letter-spacing:-.035em}
+.auth-card>h1{font-size:34px;letter-spacing:-.045em}
 .auth-card>h1:first-child{margin-top:48px}
 .auth-intro{margin:6px 0 24px;font-size:15px;text-wrap:balance}
 .auth-card .field{margin-bottom:16px}
@@ -66,8 +83,6 @@ dialog{max-width:560px;width:calc(100% - 32px);border:1px solid var(--line);padd
 .auth-input input{min-height:52px;padding:12px 16px;border-color:#b8c4d4;border-radius:10px;font-size:16px;transition:border-color var(--motion)}
 .auth-input input:focus-visible{outline:2px solid var(--ink);outline-offset:-1px;border-color:var(--ink)}
 .auth-input input[aria-invalid]{border-color:var(--red)}
-.auth-input input:has(+.auth-reveal){padding-right:64px}
-.auth-reveal{position:absolute;right:4px;top:4px;height:44px;min-width:56px;padding:0 8px;border:0;border-radius:7px;background:none;color:var(--sub);font-size:13px;font-weight:600}
 .field-error{color:var(--red);font-size:13px;font-weight:550}
 .auth-card .field .hint{font-size:12px}
 .auth-card .error-summary{margin-bottom:20px}
@@ -80,14 +95,14 @@ form>.auth-check{margin:2px 0 20px}
 .auth-switch{margin-top:24px;font-size:14px}
 .demo-accounts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin-top:24px;color:var(--sub);font-size:13px}
 .demo-btn{min-height:32px;padding:0;border:0;background:none;color:var(--ink);font-size:13px;font-weight:650}
-@media(hover:hover){.auth-tabs a:hover{color:var(--ink)}.auth-input input:hover{border-color:#7f8ea3}.auth-reveal:hover{color:var(--ink);background:var(--muted)}.auth-link:hover,.demo-btn:hover{text-decoration:underline;text-decoration-color:var(--orange);text-decoration-thickness:2px;text-underline-offset:4px}}
+@media(hover:hover){.auth-tabs a:hover{color:var(--ink)}.auth-input input:hover{border-color:#7f8ea3}.auth-link:hover,.demo-btn:hover{text-decoration:underline;text-decoration-color:var(--orange);text-decoration-thickness:2px;text-underline-offset:4px}}
 @media(max-width:767px){
-  .auth-wrap{min-height:0;padding:20px 12px 32px}
+  .auth-wrap{padding:172px 12px 40px;background-position:96% 0;background-size:auto 420px}
   .auth-card{padding:0 20px 32px}
   .auth-tabs{margin:0 -20px 28px}
   .auth-tabs a{min-height:56px}
   .auth-tabs [aria-current]:after{right:20px;left:20px}
-  .auth-card>h1{font-size:26px}
+  .auth-card>h1{font-size:28px}
   .auth-card>h1:first-child{margin-top:32px}
   .auth-intro{margin-bottom:22px}
 }

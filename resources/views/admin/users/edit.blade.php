@@ -47,13 +47,19 @@
 
                 <div class="field">
                     <label for="password">Kata Sandi Baru (opsional)</label>
-                    <input id="password" name="password" type="password" minlength="8" autocomplete="new-password" aria-describedby="edit-password-hint" @error('password') aria-invalid="true" @enderror>
+                    <div class="password-field">
+                        <input id="password" name="password" type="password" minlength="8" autocomplete="new-password" aria-describedby="edit-password-hint" @error('password') aria-invalid="true" @enderror>
+                        <x-password-toggle for="password" />
+                    </div>
                     <span id="edit-password-hint" class="hint">Biarkan kosong bila tidak ingin mengganti kata sandi.</span>
                 </div>
 
                 <div class="field">
                     <label for="password_confirmation">Konfirmasi Kata Sandi Baru</label>
-                    <input id="password_confirmation" name="password_confirmation" type="password" minlength="8" autocomplete="new-password">
+                    <div class="password-field">
+                        <input id="password_confirmation" name="password_confirmation" type="password" minlength="8" autocomplete="new-password">
+                        <x-password-toggle for="password_confirmation" />
+                    </div>
                 </div>
 
                 <div class="field">

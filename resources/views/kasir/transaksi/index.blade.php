@@ -101,8 +101,8 @@
                             </td>
                             <td class="text-right">
                                 <div class="inline-actions" style="justify-content:flex-end;">
-                                    <a href="{{ route('kasir.transaksi.show', $item->id_transaksi) }}" class="btn btn-outline btn-small">Detail</a>
-                                    <a href="{{ route('kasir.transaksi.receipt', $item->id_transaksi) }}" data-full-load class="btn btn-ghost btn-small">Kuitansi</a>
+                                    <a href="{{ route('kasir.transaksi.show', $item->id_transaksi) }}" class="btn btn-outline btn-small btn-icon" aria-label="Detail {{ $item->kode_booking }}" title="Detail {{ $item->kode_booking }}"><x-icon name="eye" /></a>
+                                    <a href="{{ route('kasir.transaksi.receipt', $item->id_transaksi) }}" data-full-load class="btn btn-ghost btn-small btn-icon" aria-label="Kuitansi {{ $item->kode_booking }}" title="Kuitansi {{ $item->kode_booking }}"><x-icon name="receipt" /></a>
                                 </div>
                             </td>
                         </tr>
@@ -129,14 +129,12 @@
             @if($transaksiList->hasPages())
                 <div class="inline-actions">
                     @if(! $transaksiList->onFirstPage())
-                        <a href="{{ $transaksiList->previousPageUrl() }}" class="btn btn-outline btn-small" rel="prev">
+                        <a href="{{ $transaksiList->previousPageUrl() }}" class="btn btn-outline btn-small btn-icon" rel="prev" aria-label="Halaman sebelumnya" title="Halaman sebelumnya">
                             <x-icon name="back" />
-                            <span>Sebelumnya</span>
                         </a>
                     @endif
                     @if($transaksiList->hasMorePages())
-                        <a href="{{ $transaksiList->nextPageUrl() }}" class="btn btn-outline btn-small" rel="next">
-                            <span>Berikutnya</span>
+                        <a href="{{ $transaksiList->nextPageUrl() }}" class="btn btn-outline btn-small btn-icon" rel="next" aria-label="Halaman berikutnya" title="Halaman berikutnya">
                             <x-icon name="arrow" />
                         </a>
                     @endif

@@ -54,6 +54,7 @@
             }
         });
     </script>
+    <x-ui-actions />
     <x-instant-navigation />
     <div id="page-scripts" data-swap="scripts">@stack('scripts')</div>
 </body>

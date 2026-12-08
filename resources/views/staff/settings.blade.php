@@ -45,18 +45,27 @@
                     @method('PUT')
                     <div class="field">
                         <label for="current_password">Kata sandi saat ini *</label>
-                        <input id="current_password" name="current_password" type="password" required autocomplete="current-password">
+                        <div class="password-field">
+                            <input id="current_password" name="current_password" type="password" required autocomplete="current-password">
+                            <x-password-toggle for="current_password" />
+                        </div>
                         @error('current_password', 'password')<p class="form-error">{{ $message }}</p>@enderror
                     </div>
                     <div class="form-grid">
                         <div class="field">
                             <label for="password">Kata sandi baru *</label>
-                            <input id="password" name="password" type="password" minlength="8" required autocomplete="new-password">
+                            <div class="password-field">
+                                <input id="password" name="password" type="password" minlength="8" required autocomplete="new-password">
+                                <x-password-toggle for="password" />
+                            </div>
                             @error('password', 'password')<p class="form-error">{{ $message }}</p>@enderror
                         </div>
                         <div class="field">
                             <label for="password_confirmation">Ulangi kata sandi baru *</label>
-                            <input id="password_confirmation" name="password_confirmation" type="password" minlength="8" required autocomplete="new-password">
+                            <div class="password-field">
+                                <input id="password_confirmation" name="password_confirmation" type="password" minlength="8" required autocomplete="new-password">
+                                <x-password-toggle for="password_confirmation" />
+                            </div>
                         </div>
                     </div>
                     <div class="button-row"><button type="submit" class="btn btn-dark"><x-icon name="key" /><span>Ganti kata sandi</span></button></div>
@@ -78,7 +87,10 @@
                         @method('DELETE')
                         <div class="field">
                             <label for="current_password_sessions">Konfirmasi kata sandi *</label>
-                            <input id="current_password_sessions" name="current_password_sessions" type="password" required autocomplete="current-password">
+                            <div class="password-field">
+                                <input id="current_password_sessions" name="current_password_sessions" type="password" required autocomplete="current-password">
+                                <x-password-toggle for="current_password_sessions" />
+                            </div>
                             @error('current_password_sessions', 'sessions')<p class="form-error">{{ $message }}</p>@enderror
                         </div>
                         <button type="submit" class="btn btn-outline wfull" @disabled($otherSessionCount === 0)>

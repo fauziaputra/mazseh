@@ -99,16 +99,14 @@
                             <td class="text-right"><strong>{{ $car->formatted_price }}</strong></td>
                             <td class="text-right">
                                 <div class="inline-actions" style="justify-content:flex-end;">
-                                    <a href="{{ route('admin.mobil.edit', $car->id_mobil) }}" class="btn btn-outline btn-small">
+                                    <a href="{{ route('admin.mobil.edit', $car->id_mobil) }}" class="btn btn-outline btn-small btn-icon" aria-label="Ubah {{ $car->merk_model }}" title="Ubah {{ $car->merk_model }}">
                                         <x-icon name="edit" />
-                                        <span>Edit</span>
                                     </a>
-                                    <form action="{{ route('admin.mobil.destroy', $car->id_mobil) }}" method="POST" aria-label="Hapus unit {{ $car->merk_model }}">
+                                    <form action="{{ route('admin.mobil.destroy', $car->id_mobil) }}" method="POST" data-confirm="Hapus unit {{ $car->merk_model }}? Tindakan ini tidak dapat dibatalkan." aria-label="Hapus unit {{ $car->merk_model }}">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="btn btn-outline btn-small" style="color:var(--red);">
+                                        <button type="submit" class="btn btn-outline btn-small btn-icon" style="color:var(--red);" aria-label="Hapus unit {{ $car->merk_model }}" title="Hapus unit {{ $car->merk_model }}">
                                             <x-icon name="trash" />
-                                            <span>Hapus</span>
                                         </button>
                                     </form>
                                 </div>
@@ -134,10 +132,10 @@
             @if($cars->hasPages())
                 <div class="inline-actions">
                     @if(! $cars->onFirstPage())
-                        <a href="{{ $cars->previousPageUrl() }}" class="btn btn-outline btn-small" rel="prev"><x-icon name="back" /><span>Sebelumnya</span></a>
+                        <a href="{{ $cars->previousPageUrl() }}" class="btn btn-outline btn-small btn-icon" rel="prev" aria-label="Halaman sebelumnya" title="Halaman sebelumnya"><x-icon name="back" /></a>
                     @endif
                     @if($cars->hasMorePages())
-                        <a href="{{ $cars->nextPageUrl() }}" class="btn btn-outline btn-small" rel="next"><span>Berikutnya</span><x-icon name="arrow" /></a>
+                        <a href="{{ $cars->nextPageUrl() }}" class="btn btn-outline btn-small btn-icon" rel="next" aria-label="Halaman berikutnya" title="Halaman berikutnya"><x-icon name="arrow" /></a>
                     @endif
                 </div>
             @endif

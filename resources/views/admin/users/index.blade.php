@@ -74,8 +74,8 @@
                                 @if($document)
                                     <span class="badge {{ $document->status_badge_class }}"><x-icon name="shield" />{{ $document->status_label }}</span>
                                     <small class="inline-actions" style="margin-top:6px;">
-                                        @if($document->file_ktp)<a href="{{ route('files.document', [$user->id, 'ktp']) }}" target="_blank" rel="noopener" class="text-link">KTP</a>@endif
-                                        @if($document->file_sim)<a href="{{ route('files.document', [$user->id, 'sim']) }}" target="_blank" rel="noopener" class="text-link">SIM</a>@endif
+                                        @if($document->file_ktp)<a href="{{ route('files.document', [$user->id, 'ktp']) }}" target="_blank" rel="noopener" class="text-link" style="gap:4px;" aria-label="Lihat KTP {{ $user->name }}" title="Lihat KTP {{ $user->name }}"><x-icon name="eye" /><span>KTP</span></a>@endif
+                                        @if($document->file_sim)<a href="{{ route('files.document', [$user->id, 'sim']) }}" target="_blank" rel="noopener" class="text-link" style="gap:4px;" aria-label="Lihat SIM {{ $user->name }}" title="Lihat SIM {{ $user->name }}"><x-icon name="eye" /><span>SIM</span></a>@endif
                                     </small>
                                     @if($document->status_verifikasi === 'menunggu_validasi')
                                         <form action="{{ route('admin.users.document', $user->id) }}" method="POST" class="inline-actions" style="margin-top:8px;" aria-label="Verifikasi dokumen {{ $user->name }}">
@@ -108,17 +108,15 @@
                             </td>
                             <td class="text-right">
                                 <div class="inline-actions" style="justify-content:flex-end;">
-                                    <a href="{{ route('admin.users.edit', $user->id) }}" class="btn btn-outline btn-small">
+                                    <a href="{{ route('admin.users.edit', $user->id) }}" class="btn btn-outline btn-small btn-icon" aria-label="Ubah {{ $user->name }}" title="Ubah {{ $user->name }}">
                                         <x-icon name="edit" />
-                                        <span>Edit</span>
                                     </a>
                                     @if(! $user->is(Auth::user()))
-                                        <form action="{{ route('admin.users.destroy', $user->id) }}" method="POST" aria-label="Hapus pengguna {{ $user->name }}">
+                                        <form action="{{ route('admin.users.destroy', $user->id) }}" method="POST" data-confirm="Hapus pengguna {{ $user->name }}? Tindakan ini tidak dapat dibatalkan." aria-label="Hapus pengguna {{ $user->name }}">
                                             @csrf
                                             @method('DELETE')
-                                            <button type="submit" class="btn btn-outline btn-small" style="color:var(--red);">
+                                            <button type="submit" class="btn btn-outline btn-small btn-icon" style="color:var(--red);" aria-label="Hapus pengguna {{ $user->name }}" title="Hapus pengguna {{ $user->name }}">
                                                 <x-icon name="trash" />
-                                                <span>Hapus</span>
                                             </button>
                                         </form>
                                     @endif
@@ -136,8 +134,8 @@
             <span>{{ $users->total() }} pengguna</span>
             @if($users->hasPages())
                 <div class="inline-actions">
-                    @if(! $users->onFirstPage())<a href="{{ $users->previousPageUrl() }}" class="btn btn-outline btn-small" rel="prev"><x-icon name="back" /><span>Sebelumnya</span></a>@endif
-                    @if($users->hasMorePages())<a href="{{ $users->nextPageUrl() }}" class="btn btn-outline btn-small" rel="next"><span>Berikutnya</span><x-icon name="arrow" /></a>@endif
+                    @if(! $users->onFirstPage())<a href="{{ $users->previousPageUrl() }}" class="btn btn-outline btn-small btn-icon" rel="prev" aria-label="Halaman sebelumnya" title="Halaman sebelumnya"><x-icon name="back" /></a>@endif
+                    @if($users->hasMorePages())<a href="{{ $users->nextPageUrl() }}" class="btn btn-outline btn-small btn-icon" rel="next" aria-label="Halaman berikutnya" title="Halaman berikutnya"><x-icon name="arrow" /></a>@endif
                 </div>
             @endif
         </div>

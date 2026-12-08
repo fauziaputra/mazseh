@@ -92,12 +92,11 @@
                                         <span class="badge green">Selesai</span>
                                     @endif
 
-                                    <form action="{{ route('admin.pemeliharaan.destroy', $item->id_pemeliharaan) }}" method="POST" style="margin-top:8px;" aria-label="Hapus catatan pemeliharaan {{ $item->jenis_perawatan }}">
+                                    <form action="{{ route('admin.pemeliharaan.destroy', $item->id_pemeliharaan) }}" method="POST" data-confirm="Hapus catatan pemeliharaan ini? Tindakan ini tidak dapat dibatalkan." style="margin-top:8px;" aria-label="Hapus catatan pemeliharaan {{ $item->jenis_perawatan }}">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="btn btn-outline btn-small" style="color:var(--red);">
+                                        <button type="submit" class="btn btn-outline btn-small btn-icon" style="color:var(--red);" aria-label="Hapus catatan pemeliharaan ini" title="Hapus catatan pemeliharaan ini">
                                             <x-icon name="trash" />
-                                            <span>Hapus</span>
                                         </button>
                                     </form>
                                 </td>
@@ -122,10 +121,10 @@
                 @if($pemeliharaanList->hasPages())
                     <div class="inline-actions">
                         @if(! $pemeliharaanList->onFirstPage())
-                            <a href="{{ $pemeliharaanList->previousPageUrl() }}" class="btn btn-outline btn-small" rel="prev"><x-icon name="back" /><span>Sebelumnya</span></a>
+                            <a href="{{ $pemeliharaanList->previousPageUrl() }}" class="btn btn-outline btn-small btn-icon" rel="prev" aria-label="Halaman sebelumnya" title="Halaman sebelumnya"><x-icon name="back" /></a>
                         @endif
                         @if($pemeliharaanList->hasMorePages())
-                            <a href="{{ $pemeliharaanList->nextPageUrl() }}" class="btn btn-outline btn-small" rel="next"><span>Berikutnya</span><x-icon name="arrow" /></a>
+                            <a href="{{ $pemeliharaanList->nextPageUrl() }}" class="btn btn-outline btn-small btn-icon" rel="next" aria-label="Halaman berikutnya" title="Halaman berikutnya"><x-icon name="arrow" /></a>
                         @endif
                     </div>
                 @endif

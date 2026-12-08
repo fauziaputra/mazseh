@@ -23,7 +23,7 @@
         </div>
 
         <label class="auth-check">
-            <input type="checkbox" name="consent" required checked>
+            <input type="checkbox" name="consent" required {{ old('consent') ? 'checked' : '' }}>
             <span>Saya menyetujui <a href="{{ route('terms') }}" target="_blank" class="auth-link">syarat & ketentuan</a> serta <a href="{{ route('privacy') }}" target="_blank" class="auth-link">kebijakan privasi</a> MAZSEH.</span>
         </label>
 

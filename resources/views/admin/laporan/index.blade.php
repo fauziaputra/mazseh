@@ -133,10 +133,10 @@
             @if($transactions->hasPages())
                 <div class="inline-actions">
                     @if(! $transactions->onFirstPage())
-                        <a href="{{ $transactions->previousPageUrl() }}" class="btn btn-outline btn-small" rel="prev"><x-icon name="back" /><span>Sebelumnya</span></a>
+                        <a href="{{ $transactions->previousPageUrl() }}" class="btn btn-outline btn-small btn-icon" rel="prev" aria-label="Halaman sebelumnya" title="Halaman sebelumnya"><x-icon name="back" /></a>
                     @endif
                     @if($transactions->hasMorePages())
-                        <a href="{{ $transactions->nextPageUrl() }}" class="btn btn-outline btn-small" rel="next"><span>Berikutnya</span><x-icon name="arrow" /></a>
+                        <a href="{{ $transactions->nextPageUrl() }}" class="btn btn-outline btn-small btn-icon" rel="next" aria-label="Halaman berikutnya" title="Halaman berikutnya"><x-icon name="arrow" /></a>
                     @endif
                 </div>
             @endif

@@ -7,10 +7,10 @@
 
 <div class="field">
     <label for="{{ $name }}">{{ $label }}</label>
-    <div class="auth-input">
+    <div class="auth-input password-field">
         <input id="{{ $name }}" name="{{ $name }}" type="{{ $type }}" @unless($isPassword) value="{{ old($name) }}" @endunless required @if($describedBy) aria-describedby="{{ $describedBy }}" @endif @error($name) aria-invalid="true" @enderror {{ $attributes }}>
         @if($isPassword)
-            <button type="button" class="auth-reveal" data-reveal="{{ $name }}" aria-label="Tampilkan {{ Str::lower($label) }}" aria-pressed="false">Lihat</button>
+            <x-password-toggle :for="$name" :label="$label" />
         @endif
     </div>
     @if($hint)
