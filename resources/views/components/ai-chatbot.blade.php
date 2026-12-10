@@ -19,7 +19,7 @@
         </button>
         <div class="ai-header-text">
             <strong id="ai-chat-title">Asisten MAZSEH</strong>
-            <span><span class="ai-status-dot" aria-hidden="true"></span> Online &middot; siap 24 jam</span>
+            <span><span aria-hidden="true"></span><span class="online-text"> Online</span> &middot; siap 24 jam</span>
         </div>
         <div class="ai-header-actions">
             <button type="button" class="ai-icon-btn" id="ai-chat-clear" aria-label="Mulai percakapan baru" title="Mulai percakapan baru">
