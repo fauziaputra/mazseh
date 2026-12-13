@@ -1,58 +1,118 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# MAZSEH
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+**MAZSEH** (*Manajemen Armada, Zona Sewa, & E-Rental Handal*) adalah aplikasi web penyewaan mobil berbasis Laravel 13. Aplikasi ini mencakup alur pemesanan mandiri oleh pelanggan, operasional harian kasir, hingga pengelolaan armada, servis bengkel, audit log, dan laporan keuangan oleh admin.
 
-## About Laravel
+## Fitur Utama
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+### Publik & Pelanggan
+- **Katalog & Cek Ketersediaan** (`/cars`): pencarian dan detail armada lengkap dengan tarif harian, spesifikasi unit, dan pengecekan bentrok jadwal berdasarkan tanggal sewa.
+- **Checkout & Pemesanan** (`/checkout/{slug}`, `/orders`): pilihan layanan *Lepas Kunci* atau *Dengan Sopir* (+Rp200.000/hari), metode ambil di pool atau antar ke lokasi (dukungan titik koordinat GPS browser), serta unggah dokumen KTP dan SIM.
+- **Pembayaran & Pesanan**: konfirmasi pembayaran via Transfer Bank atau QRIS beserta unggah bukti bayar, pelacakan status pesanan, cetak kuitansi, dan pengajuan pembatalan.
+- **Asisten Chat AI** (`POST /ai-chat`): konsultasi armada dan cek ketersediaan jadwal *real-time* melalui Gemini Interactions API (*function calling*), lengkap dengan fallback mesin lokal berbasis database bila API key tidak diatur dan eskalasi langsung ke WhatsApp admin.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+### Panel Kasir (`/kasir`)
+Dapat diakses oleh peran `kasir` dan `admin`:
+- **Verifikasi Pembayaran & Dokumen**: menyetujui/menolak bukti transfer pelanggan serta memvalidasi berkas KTP dan SIM.
+- **Operasional Transaksi**: pencatatan booking *walk-in* (termasuk pembayaran tunai langsung lunas), serah-terima unit, pengembalian unit, pembatalan, dan cetak kuitansi.
+- **Ubah Jadwal (*Reschedule*)**: perubahan tanggal/jam untuk pesanan yang sudah dikonfirmasi dan lunas (maksimal 2× per kode booking) dengan perhitungan selisih tarif atau antrean refund otomatis.
+- **Proses Refund**: pencairan pengembalian dana untuk pesanan batal yang sudah lunas maupun kelebihan bayar hasil reschedule (Transfer Bank, Tunai di kasir, atau E-Wallet).
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+### Panel Admin (`/admin`)
+Khusus peran `admin`:
+- **Dashboard & Manajemen Armada**: ringkasan operasional, CRUD kategori dan katalog mobil dengan *optimistic locking* (kolom `versi`) untuk mencegah konflik pembaruan/pemesanan bersamaan.
+- **Pemeliharaan Bengkel**: pencatatan servis unit yang otomatis menyinkronkan status ketersediaan armada (`maintenance` dan `tersedia`).
+- **Manajemen Pengguna & Staf**: pengelolaan akun `pelanggan`, `kasir`, dan `admin` serta pengaturan akun staf (`/pengaturan`, termasuk keluar dari sesi perangkat lain).
+- **Laporan Keuangan**: rekap pendapatan kotor, total refund, biaya pemeliharaan, dan laba bersih dengan filter tanggal, tampilan cetak, serta ekspor CSV.
+- **Audit & Monitoring**: riwayat `log_activity` untuk perubahan data penting maupun percobaan akses mencurigakan, serta pemantauan riwayat `sesi_chat_ai`.
 
-## Learning Laravel
+## Spesifikasi Teknis
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+- **Backend**: PHP 8.3+, Laravel 13 (`laravel/framework ^13.17`)
+- **Database**: SQLite (default lokal) atau MySQL/MariaDB. Tabel domain utama: `users`, `document_pelanggan`, `kategori_mobil`, `katalog_mobil`, `transaksi`, `pembayaran`, `pemeliharaan`, `sesi_chat_ai`, `log_activity`.
+- **Frontend**: Blade Templates, stylesheet kustom (`public/css/mazseh.css`), font lokal Inter, dan vanilla JavaScript.
+- **Service Layer** (`app/Services/`): logika inti dipisahkan ke `TransaksiService`, `PemeliharaanService`, `LaporanService`, `AiChatbotService`, dan `ActivityLogService` dengan transaksi database dan *row/optimistic locking*.
+- **Keamanan**:
+  - RBAC berbasis middleware (`role`, `customer`).
+  - Berkas sensitif (KTP, SIM, bukti bayar) disimpan di disk privat (`storage/app/private`) dan dilayani melalui `SecureFileController` khusus pemilik data atau staf.
+  - Rate limiting pada login, registrasi, reset kata sandi, dan endpoint AI chat; mitigasi *timing attack* pada autentikasi; sanitasi *CSV formula injection* pada ekspor laporan; serta OWASP security headers (`SecurityHeaders`).
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+## Instalasi Lokal
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+### Prasyarat
+- PHP >= 8.3 (dengan ekstensi standar Laravel serta driver PDO SQLite atau MySQL)
+- Composer
+- Node.js & npm *(opsional, hanya diperlukan bila menjalankan `composer setup` atau build aset Vite)*
 
-## Agentic Development
+### Langkah Setup
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+1. Clone repositori dan pasang dependensi PHP:
+   ```bash
+   git clone <url-repositori>
+   cd mazseh
+   composer install
+   ```
+
+2. Salin file environment dan buat application key:
+   ```bash
+   cp .env.example .env
+   php artisan key:generate
+   ```
+
+3. Siapkan database:
+   - **SQLite (default)**: pastikan file `database/database.sqlite` ada (buat file kosong jika belum tersedia).
+   - **MySQL/MariaDB**: ubah `DB_CONNECTION=mysql` beserta kredensial `DB_*` di `.env`.
+
+4. Jalankan migrasi dan seeder data awal:
+   ```bash
+   php artisan migrate --seed
+   ```
+
+5. Buat *symbolic link* untuk foto armada yang diunggah lewat panel admin:
+   ```bash
+   php artisan storage:link
+   ```
+
+6. Jalankan server pengembangan:
+   ```bash
+   php artisan serve
+   ```
+   Aplikasi dapat diakses di `http://localhost:8000`. Untuk menjalankan stack development Laravel sekaligus, gunakan `composer dev`.
+
+## Konfigurasi Environment
+
+Variabel khusus aplikasi yang tersedia di `.env.example`:
+
+| Variabel | Keterangan | Default |
+| --- | --- | --- |
+| `APP_TIMEZONE` | Zona waktu aplikasi dan validasi jadwal | `Asia/Jakarta` |
+| `GEMINI_API_KEY` | API key Google Gemini untuk chatbot. Jika kosong, chatbot otomatis memakai fallback lokal berbasis katalog. | *(kosong)* |
+| `GEMINI_MODEL` | Model Gemini yang digunakan oleh `AiChatbotService` | `gemini-3.5-flash-lite` |
+| `WHATSAPP_ADMIN_NUMBER` | Nomor WhatsApp CS format internasional tanpa `+` | `6285785180423` |
+| `SESSION_SECURE_COOKIE` | Atur ke `true` saat aplikasi berjalan di HTTPS (produksi) | `false` |
+
+## Akun & Data Demo
+
+Menjalankan `php artisan db:seed` mengisi 4 kategori kendaraan, 6 unit armada awal, contoh transaksi lintas status, catatan pemeliharaan, sesi chat AI, audit log, serta akun berikut:
+
+| Peran | Email | Kata Sandi | Area Utama |
+| --- | --- | --- | --- |
+| Admin | `admin@mazseh.demo` | `mazseh123` | `/admin`, `/kasir` |
+| Kasir | `kasir@mazseh.demo` | `mazseh123` | `/kasir` |
+| Pelanggan | `pelanggan@mazseh.demo` | `mazseh123` | `/`, `/orders` *(KTP/SIM disetujui)* |
+| Pelanggan | `budi@gmail.com` | `mazseh123` | `/`, `/orders` *(KTP/SIM menunggu validasi)* |
+
+## Pengujian & Pemformatan Kode
+
+Suite pengujian menggunakan PHPUnit dan mencakup alur publik, pelanggan, operasional kasir & admin, service layer, chatbot AI, serta keamanan autentikasi/hardening:
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+composer test
+# atau
+php artisan test
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Untuk merapikan gaya penulisan PHP sesuai standar proyek (Laravel Pint):
 
-## Contributing
-
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```bash
+./vendor/bin/pint
+```
