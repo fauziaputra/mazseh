@@ -355,9 +355,9 @@ a.fleet-summary{color:var(--ink)}
   [popover].notif-popover{inset:auto;margin:8px 0 0;position-area:block-end span-inline-start;position-try-fallbacks:flip-block,flip-inline,flip-block flip-inline}
 }
 @supports not (position-area: block-end){
-  [popover].notif-popover{position:fixed;inset:72px 16px auto auto;margin:0}
+  [popover].notif-popover{position:fixed;inset:84px 24px auto auto;margin:0}
 }
-@media(max-width:640px){
+@media(max-width:767px){
   @supports not (position-area: block-end){
     [popover].notif-popover{inset:68px 12px auto 12px;width:auto}
   }

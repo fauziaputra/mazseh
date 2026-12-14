@@ -8,7 +8,7 @@
     <title>{{ $title ?? 'MAZSEH | Sewa Mobil untuk Setiap Perjalanan' }}</title>
 
     <link rel="preload" href="{{ asset('assets/inter-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="{{ asset('css/mazseh.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/mazseh.css') }}?v={{ filemtime(public_path('css/mazseh.css')) }}">
     @stack('styles')
 </head>
 <body data-layout="public">
