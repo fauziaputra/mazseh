@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Mail\ResetPasswordMail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Mail;
 
 #[Fillable(['name', 'email', 'password', 'phone', 'city', 'address', 'sim_number'])]
 #[Hidden(['password', 'remember_token', 'reactivation_nonce', 'two_factor_secret', 'two_factor_recovery_codes'])]
@@ -223,6 +225,24 @@ class User extends Authenticatable
     public function logActivity(): HasMany
     {
         return $this->hasMany(LogActivity::class, 'user_id', 'id');
+    }
+
+    /**
+     * Kirim email pemulihan kata sandi berbahasa Indonesia dengan template resmi MAZSEH.
+     *
+     * @param  string  $token
+     */
+    public function sendPasswordResetNotification($token): void
+    {
+        $resetUrl = route('password.reset', [
+            'token' => $token,
+            'email' => $this->email,
+        ]);
+
+        $broker = (string) config('auth.defaults.passwords', 'users');
+        $expireMinutes = (int) config("auth.passwords.{$broker}.expire", 60);
+
+        Mail::to($this->email)->send(new ResetPasswordMail($this, $resetUrl, $expireMinutes));
     }
 
     /**

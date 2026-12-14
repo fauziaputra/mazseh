@@ -1,4 +1,4 @@
-@props(['name', 'label', 'type' => 'text', 'hint' => null])
+@props(['name', 'label', 'type' => 'text', 'hint' => null, 'value' => null])
 
 @php
     $isPassword = $type === 'password';
@@ -8,7 +8,7 @@
 <div class="field">
     <label for="{{ $name }}">{{ $label }}</label>
     <div class="auth-input password-field">
-        <input id="{{ $name }}" name="{{ $name }}" type="{{ $type }}" @unless($isPassword) value="{{ old($name) }}" @endunless required @if($describedBy) aria-describedby="{{ $describedBy }}" @endif @error($name) aria-invalid="true" @enderror {{ $attributes }}>
+        <input id="{{ $name }}" name="{{ $name }}" type="{{ $type }}" @unless($isPassword) value="{{ old($name, $value) }}" @endunless required @if($describedBy) aria-describedby="{{ $describedBy }}" @endif @error($name) aria-invalid="true" @enderror {{ $attributes }}>
         @if($isPassword)
             <x-password-toggle :for="$name" :label="$label" />
         @endif

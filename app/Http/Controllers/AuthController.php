@@ -6,12 +6,19 @@ use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Models\User;
 use App\Services\AccountLifecycleService;
+use App\Services\ActivityLogService;
 use App\Services\TwoFactorService;
+use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\View\View;
 
 class AuthController extends Controller
@@ -19,6 +26,7 @@ class AuthController extends Controller
     public function __construct(
         public AccountLifecycleService $accountLifecycle,
         public TwoFactorService $twoFactor,
+        public ActivityLogService $activityLog,
     ) {}
 
     /**
@@ -126,15 +134,114 @@ class AuthController extends Controller
     }
 
     /**
-     * Simulasi kirim tautan reset kata sandi.
+     * Kirim tautan pemulihan kata sandi via email (dengan proteksi enumerasi akun & guard nonaktif Admin).
      */
     public function sendResetLink(Request $request): RedirectResponse
     {
-        $request->validate([
-            'email' => ['required', 'email'],
+        $validated = $request->validate([
+            'email' => ['required', 'string', 'email', 'max:255'],
+        ], [
+            'email.required' => 'Alamat email wajib diisi.',
+            'email.email' => 'Format alamat email tidak valid.',
+            'email.max' => 'Alamat email maksimal 255 karakter.',
         ]);
 
-        return back()->with('status', 'Tautan pemulihan kata sandi telah dikirim ke alamat email Anda (simulasi).');
+        $email = Str::lower(trim((string) $validated['email']));
+        $user = User::query()->where('email', $email)->first();
+
+        if ($user && ! $user->isDeactivatedByAdmin()) {
+            Password::sendResetLink(['email' => $email]);
+        }
+
+        return back()->with(
+            'status',
+            'Jika alamat email terdaftar, tautan pemulihan kata sandi telah dikirim ke kotak masuk Anda (berlaku 60 menit).'
+        );
+    }
+
+    /**
+     * Tampilkan form atur ulang kata sandi baru dari tautan email.
+     */
+    public function showResetPassword(Request $request, string $token): View
+    {
+        return view('auth.reset-password', [
+            'token' => $token,
+            'email' => (string) $request->query('email', ''),
+        ]);
+    }
+
+    /**
+     * Verifikasi token pemulihan, simpan kata sandi baru, hapus sesi lama, lalu arahkan ke halaman login (tetap wajib 2FA).
+     */
+    public function resetPassword(Request $request): RedirectResponse
+    {
+        $request->merge([
+            'email' => Str::lower(trim((string) $request->input('email', ''))),
+        ]);
+
+        $validated = $request->validate([
+            'token' => ['required', 'string'],
+            'email' => ['required', 'string', 'email', 'max:255'],
+            'password' => ['required', 'string', 'max:255', 'confirmed', PasswordRule::min(8)->letters()->numbers()],
+        ], [
+            'token.required' => 'Token pemulihan tidak valid.',
+            'email.required' => 'Alamat email wajib diisi.',
+            'email.email' => 'Format alamat email tidak valid.',
+            'password.required' => 'Kata sandi baru wajib diisi.',
+            'password.max' => 'Kata sandi baru maksimal 255 karakter.',
+            'password.confirmed' => 'Konfirmasi kata sandi baru tidak cocok.',
+            'password.min' => 'Kata sandi baru minimal terdiri dari 8 karakter.',
+            'password.password.letters' => 'Kata sandi baru harus memuat minimal satu huruf.',
+            'password.password.numbers' => 'Kata sandi baru harus memuat minimal satu angka.',
+        ]);
+
+        $targetUser = User::query()->where('email', $validated['email'])->first();
+
+        if ($targetUser && $targetUser->isDeactivatedByAdmin()) {
+            return back()
+                ->withInput($request->only('email'))
+                ->withErrors(['email' => 'Akun Anda dinonaktifkan oleh Administrator. Silakan hubungi tim MAZSEH untuk bantuan.']);
+        }
+
+        $status = Password::reset(
+            [
+                'email' => $validated['email'],
+                'password' => $validated['password'],
+                'password_confirmation' => $request->input('password_confirmation'),
+                'token' => $validated['token'],
+            ],
+            function (User $user, string $password) use ($request): void {
+                $user->forceFill([
+                    'password' => Hash::make($password),
+                    'remember_token' => Str::random(60),
+                ])->save();
+
+                if (Schema::hasTable('sessions')) {
+                    DB::table('sessions')->where('user_id', $user->id)->delete();
+                }
+
+                RateLimiter::clear(Str::transliterate(Str::lower($user->email).'|'.$request->ip()));
+
+                $this->activityLog->log(
+                    'users',
+                    'UPDATE',
+                    "Mengatur ulang kata sandi melalui tautan pemulihan email ({$user->email}).",
+                    $user->id,
+                    $request->ip()
+                );
+
+                event(new PasswordReset($user));
+            }
+        );
+
+        if ($status === Password::PASSWORD_RESET) {
+            return redirect()->route('login')
+                ->with('success', 'Kata sandi Anda berhasil diperbarui! Silakan masuk dengan kata sandi baru Anda.');
+        }
+
+        return back()
+            ->withInput($request->only('email'))
+            ->withErrors(['email' => 'Tautan pemulihan kata sandi tidak valid atau sudah kedaluwarsa. Silakan minta tautan baru.']);
     }
 
     /**

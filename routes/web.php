@@ -61,6 +61,10 @@ Route::middleware('guest')->group(function () {
     Route::post('/forgot-password', [AuthController::class, 'sendResetLink'])
         ->middleware('throttle:forgot-password')
         ->name('forgot-password.post');
+    Route::get('/reset-password/{token}', [AuthController::class, 'showResetPassword'])->name('password.reset');
+    Route::post('/reset-password', [AuthController::class, 'resetPassword'])
+        ->middleware('throttle:forgot-password')
+        ->name('password.update');
     Route::get('/akun-nonaktif', [AccountReactivationController::class, 'showNotice'])->name('account.inactive');
     Route::post('/akun-nonaktif/kirim-ulang', [AccountReactivationController::class, 'resend'])->name('account.reactivate.resend');
 
