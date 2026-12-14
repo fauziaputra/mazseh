@@ -213,7 +213,10 @@ class TransaksiService
                 ]);
             }
 
-            $order->update(['status_pesanan' => 'selesai']);
+            $order->update([
+                'status_pesanan' => 'selesai',
+                'waktu_selesai' => now(),
+            ]);
 
             if ($order->mobil) {
                 $order->mobil->update([
@@ -263,6 +266,7 @@ class TransaksiService
             $order->update([
                 'status_pesanan' => 'dibatalkan',
                 'alasan_batal' => $alasanBatal,
+                'waktu_selesai' => now(),
             ]);
 
             if (

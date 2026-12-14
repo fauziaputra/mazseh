@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\DocumentPelanggan;
 use App\Models\User;
+use App\Services\DocumentSecurityService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -11,6 +12,8 @@ use Illuminate\View\View;
 
 class ProfileController extends Controller
 {
+    public function __construct(public DocumentSecurityService $documentSecurity) {}
+
     /**
      * Tampilkan form profil pelanggan beserta status dokumen identitas.
      */
@@ -38,8 +41,8 @@ class ProfileController extends Controller
             'city' => ['nullable', 'string', 'max:50'],
             'address' => ['nullable', 'string', 'max:500'],
             'sim_number' => ['nullable', 'string', 'max:50'],
-            'file_ktp' => ['nullable', 'image', 'max:3072'],
-            'file_sim' => ['nullable', 'image', 'max:3072'],
+            'file_ktp' => ['nullable', 'file', 'image', 'mimetypes:image/jpeg,image/png,image/webp', 'max:3072'],
+            'file_sim' => ['nullable', 'file', 'image', 'mimetypes:image/jpeg,image/png,image/webp', 'max:3072'],
         ]);
 
         $user->update([
@@ -51,24 +54,24 @@ class ProfileController extends Controller
             'sim_number' => $validated['sim_number'] ?? null,
         ]);
 
-        $ktpPath = null;
-        $simPath = null;
-        if ($request->hasFile('file_ktp')) {
-            $ktpPath = $request->file('file_ktp')->store('documents', 'local');
-        }
-        if ($request->hasFile('file_sim')) {
-            $simPath = $request->file('file_sim')->store('documents', 'local');
-        }
+        $uploadedKtp = $request->hasFile('file_ktp');
+        $uploadedSim = $request->hasFile('file_sim');
 
-        if ($ktpPath || $simPath) {
+        if ($uploadedKtp || $uploadedSim) {
             $doc = DocumentPelanggan::firstOrNew(['user_id' => $user->id]);
-            if ($ktpPath) {
-                $doc->file_ktp = $ktpPath;
+
+            if ($uploadedKtp) {
+                $doc->file_ktp = $this->documentSecurity->storeEncryptedDocument($request->file('file_ktp'), $doc->file_ktp);
             }
-            if ($simPath) {
-                $doc->file_sim = $simPath;
+
+            if ($uploadedSim) {
+                $doc->file_sim = $this->documentSecurity->storeEncryptedDocument($request->file('file_sim'), $doc->file_sim);
             }
+
             $doc->status_verifikasi = 'menunggu_validasi';
+            $doc->files_purged_at = null;
+            $doc->verified_at = null;
+            $doc->verified_by = null;
             $doc->save();
         }
 

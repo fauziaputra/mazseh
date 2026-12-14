@@ -192,4 +192,7 @@ Route::middleware(['auth', 'role:kasir,admin'])
         // 5. Verifikasi Dokumen KTP & SIM Pelanggan
         Route::get('/dokumen', [KasirDokumenController::class, 'index'])->name('dokumen.index');
         Route::post('/dokumen/{id}/verify', [KasirDokumenController::class, 'verify'])->whereNumber('id')->name('dokumen.verify');
+        Route::post('/dokumen/{id}/minta-upload-ulang', [KasirDokumenController::class, 'requestReupload'])
+            ->whereNumber('id')
+            ->name('dokumen.request-reupload');
     });

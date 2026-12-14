@@ -10,13 +10,13 @@ use App\Models\KatalogMobil;
 use App\Models\Transaksi;
 use App\Models\User;
 use App\Services\ActivityLogService;
+use App\Services\DocumentSecurityService;
 use App\Services\TransaksiService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Throwable;
@@ -25,7 +25,8 @@ class TransaksiController extends Controller
 {
     public function __construct(
         public TransaksiService $transaksiService,
-        public ActivityLogService $activityLog
+        public ActivityLogService $activityLog,
+        public DocumentSecurityService $documentSecurity,
     ) {}
 
     /**
@@ -94,21 +95,23 @@ class TransaksiController extends Controller
 
         /** @var list<string> $storedPaths */
         $storedPaths = [];
+        /** @var list<string> $oldPathsToDelete */
+        $oldPathsToDelete = [];
         $ktpPath = null;
         $simPath = null;
 
         try {
             if ($request->hasFile('file_ktp')) {
-                $ktpPath = $request->file('file_ktp')->store('documents', 'local');
+                $ktpPath = $this->documentSecurity->storeEncryptedDocument($request->file('file_ktp'));
                 $storedPaths[] = $ktpPath;
             }
 
             if ($request->hasFile('file_sim')) {
-                $simPath = $request->file('file_sim')->store('documents', 'local');
+                $simPath = $this->documentSecurity->storeEncryptedDocument($request->file('file_sim'));
                 $storedPaths[] = $simPath;
             }
 
-            $transaksi = DB::transaction(function () use ($validated, $kasir, $ktpPath, $simPath, &$walkInCredentials): Transaksi {
+            $transaksi = DB::transaction(function () use ($validated, $kasir, $ktpPath, $simPath, &$walkInCredentials, &$oldPathsToDelete): Transaksi {
                 if (! empty($validated['user_id'])) {
                     $customer = User::findOrFail((int) $validated['user_id']);
                 } else {
@@ -142,23 +145,39 @@ class TransaksiController extends Controller
                     $document = DocumentPelanggan::firstOrNew(['user_id' => $customer->id]);
 
                     if ($ktpPath !== null) {
+                        if (filled($document->file_ktp) && $document->file_ktp !== $ktpPath) {
+                            $oldPathsToDelete[] = (string) $document->file_ktp;
+                        }
+
                         $document->file_ktp = $ktpPath;
                     }
 
                     if ($simPath !== null) {
+                        if (filled($document->file_sim) && $document->file_sim !== $simPath) {
+                            $oldPathsToDelete[] = (string) $document->file_sim;
+                        }
+
                         $document->file_sim = $simPath;
                     }
 
                     $hasBothFiles = filled($document->file_ktp) && filled($document->file_sim);
                     $autoVerify = ! empty($validated['verifikasi_dokumen']);
 
+                    $document->files_purged_at = null;
+
                     if ($hasBothFiles && $autoVerify) {
                         $document->status_verifikasi = 'disetujui';
                         $document->catatan_verifikasi = 'Diverifikasi langsung oleh kasir saat transaksi walk-in.';
+                        $document->verified_at = now();
+                        $document->verified_by = $kasir->id;
                     } elseif ($hasBothFiles) {
                         $document->status_verifikasi = 'menunggu_validasi';
+                        $document->verified_at = null;
+                        $document->verified_by = null;
                     } elseif (! $document->exists) {
                         $document->status_verifikasi = 'belum_upload';
+                        $document->verified_at = null;
+                        $document->verified_by = null;
                     }
 
                     $document->save();
@@ -177,10 +196,14 @@ class TransaksiController extends Controller
             });
         } catch (Throwable $exception) {
             foreach ($storedPaths as $path) {
-                Storage::disk('local')->delete($path);
+                $this->documentSecurity->deleteStoredFile($path);
             }
 
             throw $exception;
+        }
+
+        foreach ($oldPathsToDelete as $oldPath) {
+            $this->documentSecurity->deleteStoredFile($oldPath);
         }
 
         $redirect = redirect()

@@ -209,15 +209,24 @@ class UserController extends Controller
     {
         $validated = $request->validate(['status' => ['required', Rule::in(['disetujui', 'ditolak'])]]);
         $document = DocumentPelanggan::with('user')->where('user_id', $id)->firstOrFail();
-        $document->update(['status_verifikasi' => $validated['status']]);
+
+        /** @var User $actor */
+        $actor = $request->user();
+        $status = $validated['status'];
+
+        $document->update([
+            'status_verifikasi' => $status,
+            'verified_at' => $status === 'disetujui' ? now() : null,
+            'verified_by' => $status === 'disetujui' ? $actor->id : null,
+        ]);
 
         $this->activityLog->log(
             'document_pelanggan',
             'UPDATE',
-            "Dokumen KTP/SIM {$document->user->email} {$validated['status']}.",
-            $request->user()?->id
+            "Dokumen KTP/SIM {$document->user->email} {$status}.",
+            $actor->id
         );
 
-        return back()->with('success', 'Dokumen '.$document->user->name.' '.($validated['status'] === 'disetujui' ? 'disetujui.' : 'ditolak.'));
+        return back()->with('success', 'Dokumen '.$document->user->name.' '.($status === 'disetujui' ? 'disetujui.' : 'ditolak.'));
     }
 }

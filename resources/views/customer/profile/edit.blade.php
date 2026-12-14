@@ -52,7 +52,7 @@
                     <!-- Document Verification Section -->
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
                         <div>
-                            <h2 style="font-size:20px;">Dokumen Identitas (KTP & SIM)</h2>
+                            <h2 style="font-size:20px;">Dokumen Identitas (KTP &amp; SIM)</h2>
                             <p class="small muted">Dokumen terverifikasi mempercepat proses pengambilan mobil saat sewa.</p>
                         </div>
                         @if($document)
@@ -64,12 +64,29 @@
                         @endif
                     </div>
 
+                    <div class="notice" style="margin-bottom:16px;" role="note">
+                        <x-icon name="shield" />
+                        <span>Foto KTP &amp; SIM Anda dienkripsi AES-256 dan akan dihapus otomatis 7 hari setelah transaksi selesai demi privasi.</span>
+                    </div>
+
+                    @if($document?->isVerifiedWithPurgedFiles())
+                        <div class="notice success" style="margin-bottom:16px;" role="status">
+                            <x-icon name="check" />
+                            <span>Identitas Anda sudah <strong>Terverifikasi &amp; Disetujui</strong> dan foto KTP/SIM telah dihapus otomatis demi privasi. Anda tidak perlu mengunggah ulang.</span>
+                        </div>
+                    @elseif($document?->status_verifikasi === 'belum_upload' && filled($document->catatan_verifikasi))
+                        <div class="notice warning" style="margin-bottom:16px;" role="alert">
+                            <x-icon name="info" />
+                            <span><strong>Permintaan Upload Ulang dari Staf:</strong> {{ $document->catatan_verifikasi }}</span>
+                        </div>
+                    @endif
+
                     <div class="form-grid">
                         <div class="field">
                             <label for="file_ktp">Foto KTP Asli</label>
                             <div class="doc-upload-box">
-                                <input type="file" id="file_ktp" name="file_ktp" accept="image/*">
-                                <span class="hint" style="margin-top:6px; display:block;">Pilih gambar baru untuk memperbarui KTP</span>
+                                <input type="file" id="file_ktp" name="file_ktp" accept="image/jpeg,image/png,image/webp">
+                                <span class="hint" style="margin-top:6px; display:block;">Format JPG, PNG, atau WebP (Maks 3MB)</span>
                                 @if($document && $document->file_ktp)
                                     <div style="margin-top:10px;">
                                         <small class="muted">File KTP tersimpan</small>
@@ -81,8 +98,8 @@
                         <div class="field">
                             <label for="file_sim">Foto SIM A Asli</label>
                             <div class="doc-upload-box">
-                                <input type="file" id="file_sim" name="file_sim" accept="image/*">
-                                <span class="hint" style="margin-top:6px; display:block;">Pilih gambar baru untuk memperbarui SIM</span>
+                                <input type="file" id="file_sim" name="file_sim" accept="image/jpeg,image/png,image/webp">
+                                <span class="hint" style="margin-top:6px; display:block;">Format JPG, PNG, atau WebP (Maks 3MB)</span>
                                 @if($document && $document->file_sim)
                                     <div style="margin-top:10px;">
                                         <small class="muted">File SIM tersimpan</small>

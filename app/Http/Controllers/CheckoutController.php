@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\DocumentPelanggan;
 use App\Models\KatalogMobil;
 use App\Models\User;
+use App\Services\DocumentSecurityService;
 use App\Services\TransaksiService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,7 +14,10 @@ use Illuminate\View\View;
 
 class CheckoutController extends Controller
 {
-    public function __construct(public TransaksiService $transaksiService) {}
+    public function __construct(
+        public TransaksiService $transaksiService,
+        public DocumentSecurityService $documentSecurity,
+    ) {}
 
     /**
      * Tampilkan halaman checkout 3 langkah untuk mobil yang dipilih.
@@ -63,8 +67,8 @@ class CheckoutController extends Controller
             'sim_number' => ['required', 'string', 'max:50'],
             'catatan' => ['nullable', 'string', 'max:500'],
             'versi' => ['nullable', 'integer', 'min:0'],
-            'file_ktp' => ['nullable', 'image', 'max:3072'],
-            'file_sim' => ['nullable', 'image', 'max:3072'],
+            'file_ktp' => ['nullable', 'file', 'image', 'mimetypes:image/jpeg,image/png,image/webp', 'max:3072'],
+            'file_sim' => ['nullable', 'file', 'image', 'mimetypes:image/jpeg,image/png,image/webp', 'max:3072'],
         ]);
 
         if (! $car->isAvailableForDates($validated['start'], $validated['end'])) {
@@ -78,28 +82,26 @@ class CheckoutController extends Controller
             'address' => $validated['titik_jemput'],
         ]);
 
-        $ktpPath = null;
-        $simPath = null;
-        if ($request->hasFile('file_ktp')) {
-            $ktpPath = $request->file('file_ktp')->store('documents', 'local');
-        }
-        if ($request->hasFile('file_sim')) {
-            $simPath = $request->file('file_sim')->store('documents', 'local');
-        }
+        $uploadedKtp = $request->hasFile('file_ktp');
+        $uploadedSim = $request->hasFile('file_sim');
 
-        $doc = DocumentPelanggan::firstOrNew(['user_id' => $user->id]);
-        if ($ktpPath) {
-            $doc->file_ktp = $ktpPath;
-        }
-        if ($simPath) {
-            $doc->file_sim = $simPath;
-        }
-        if (! $doc->exists) {
-            $doc->status_verifikasi = ($ktpPath && $simPath) ? 'menunggu_validasi' : 'belum_upload';
-        } elseif ($ktpPath || $simPath) {
+        if ($uploadedKtp || $uploadedSim) {
+            $doc = DocumentPelanggan::firstOrNew(['user_id' => $user->id]);
+
+            if ($uploadedKtp) {
+                $doc->file_ktp = $this->documentSecurity->storeEncryptedDocument($request->file('file_ktp'), $doc->file_ktp);
+            }
+
+            if ($uploadedSim) {
+                $doc->file_sim = $this->documentSecurity->storeEncryptedDocument($request->file('file_sim'), $doc->file_sim);
+            }
+
             $doc->status_verifikasi = 'menunggu_validasi';
+            $doc->files_purged_at = null;
+            $doc->verified_at = null;
+            $doc->verified_by = null;
+            $doc->save();
         }
-        $doc->save();
 
         $transaksi = $this->transaksiService->createBooking($user, $car, $validated);
 

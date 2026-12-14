@@ -10,7 +10,7 @@ class ActivityLogService
     /**
      * Catat jejak audit ke tabel log_activity.
      *
-     * @param  'INSERT'|'UPDATE'|'DELETE'|'LOGIN_FAILED'|'SQLI_ATTEMPT'  $jenisAksi
+     * @param  'INSERT'|'UPDATE'|'DELETE'|'LOGIN_FAILED'|'SQLI_ATTEMPT'|'VIEW_DOCUMENT'|'SYSTEM_MAINTENANCE'  $jenisAksi
      */
     public function log(
         string $tabelTerdampak,

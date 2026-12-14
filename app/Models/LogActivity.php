@@ -32,7 +32,7 @@ class LogActivity extends Model
     /**
      * Catat jejak audit aksi staf (siapa, apa, kapan, dari IP mana).
      *
-     * @param  'INSERT'|'UPDATE'|'DELETE'|'LOGIN_FAILED'|'SQLI_ATTEMPT'  $action
+     * @param  'INSERT'|'UPDATE'|'DELETE'|'LOGIN_FAILED'|'SQLI_ATTEMPT'|'VIEW_DOCUMENT'|'SYSTEM_MAINTENANCE'  $action
      */
     public static function record(string $table, string $action, string $description): self
     {
@@ -53,7 +53,7 @@ class LogActivity extends Model
     {
         return match ($this->jenis_aksi) {
             'INSERT' => 'green',
-            'UPDATE' => 'blue',
+            'UPDATE', 'VIEW_DOCUMENT', 'SYSTEM_MAINTENANCE' => 'blue',
             'DELETE' => 'red',
             'LOGIN_FAILED' => 'amber',
             'SQLI_ATTEMPT' => 'danger',
