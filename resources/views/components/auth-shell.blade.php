@@ -40,16 +40,19 @@
                 });
             });
 
-            form.addEventListener('submit', () => {
-                const submit = form.querySelector('[type=submit]');
-                const label = submit.textContent;
-                submit.disabled = true;
-                submit.textContent = 'Memproses…';
-                window.addEventListener('pagehide', () => {
-                    submit.disabled = false;
-                    submit.textContent = label;
-                }, { once: true });
-            });
+            if (form) {
+                form.addEventListener('submit', () => {
+                    const submit = form.querySelector('[type=submit]');
+                    if (!submit) return;
+                    const label = submit.textContent;
+                    submit.disabled = true;
+                    submit.textContent = 'Memproses…';
+                    window.addEventListener('pagehide', () => {
+                        submit.disabled = false;
+                        submit.textContent = label;
+                    }, { once: true });
+                });
+            }
         })();
     </script>
     @endpush

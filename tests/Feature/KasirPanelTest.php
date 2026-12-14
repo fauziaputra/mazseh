@@ -7,8 +7,10 @@ use App\Models\KategoriMobil;
 use App\Models\Pembayaran;
 use App\Models\Transaksi;
 use App\Models\User;
+use App\Services\TwoFactorService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
+use PragmaRX\Google2FA\Google2FA;
 use Tests\TestCase;
 
 class KasirPanelTest extends TestCase
@@ -50,14 +52,24 @@ class KasirPanelTest extends TestCase
     }
 
     /**
-     * Login sebagai kasir langsung menuju panel kasir.
+     * Login sebagai kasir melewati tantangan 2FA TOTP lalu menuju panel kasir.
      */
     public function test_kasir_login_redirects_to_kasir_dashboard(): void
     {
         $kasir = User::factory()->create(['role' => 'kasir', 'email' => 'kasir-'.Str::lower(Str::random(6)).'@mazseh.test']);
+        $secret = app(TwoFactorService::class)->generateTotpSecret();
+        $kasir->forceFill([
+            'two_factor_secret' => $secret,
+            'two_factor_confirmed_at' => now(),
+        ])->save();
 
         $this->post(route('login.post'), ['email' => $kasir->email, 'password' => 'password'])
-            ->assertRedirect(route('kasir.dashboard'));
+            ->assertRedirect(route('two-factor.challenge'));
+        $this->assertGuest();
+
+        $this->post(route('two-factor.challenge.verify'), [
+            'code' => (new Google2FA)->getCurrentOtp($secret),
+        ])->assertRedirect(route('kasir.dashboard'));
     }
 
     /**

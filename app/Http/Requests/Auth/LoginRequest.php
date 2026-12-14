@@ -3,12 +3,10 @@
 namespace App\Http\Requests\Auth;
 
 use App\Models\User;
-use App\Services\AccountLifecycleService;
 use App\Services\ActivityLogService;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
@@ -98,7 +96,6 @@ class LoginRequest extends FormRequest
 
         $email = (string) $this->validated('email');
         $password = (string) $this->validated('password');
-        $remember = $this->boolean('remember');
 
         // Pencegahan SQL Injection: Gunakan Eloquent Parameter Binding (bukan raw query)
         $user = User::query()->where('email', $email)->first();
@@ -149,9 +146,6 @@ class LoginRequest extends FormRequest
                 'email' => 'Akun Anda dinonaktifkan oleh Administrator. Silakan hubungi tim MAZSEH untuk bantuan.',
             ]);
         }
-
-        Auth::login($user, $remember);
-        app(AccountLifecycleService::class)->touchActivity($user, force: true);
 
         return $user;
     }

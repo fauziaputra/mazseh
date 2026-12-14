@@ -12,7 +12,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
 #[Fillable(['name', 'email', 'password', 'phone', 'city', 'address', 'sim_number'])]
-#[Hidden(['password', 'remember_token', 'reactivation_nonce'])]
+#[Hidden(['password', 'remember_token', 'reactivation_nonce', 'two_factor_secret', 'two_factor_recovery_codes'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -31,6 +31,9 @@ class User extends Authenticatable
             'last_activity_at' => 'datetime',
             'deactivated_at' => 'datetime',
             'inactivity_warning_sent_at' => 'datetime',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_confirmed_at' => 'datetime',
+            'two_factor_last_used_slice' => 'integer',
         ];
     }
 
@@ -106,6 +109,32 @@ class User extends Authenticatable
         return $this->transaksi()
             ->whereIn('status_pesanan', Transaksi::ACTIVE_STATUSES)
             ->exists();
+    }
+
+    /**
+     * Cek apakah pengguna wajib menggunakan 2FA TOTP Authenticator (Admin & Kasir).
+     */
+    public function usesTotpTwoFactor(): bool
+    {
+        return $this->canAccessKasirPanel();
+    }
+
+    /**
+     * Cek apakah pengguna sudah menyelesaikan aktivasi 2FA TOTP.
+     */
+    public function hasConfirmedTotp(): bool
+    {
+        return filled($this->two_factor_secret) && $this->two_factor_confirmed_at !== null;
+    }
+
+    /**
+     * Hitung jumlah sisa kode pemulihan (recovery codes) yang belum terpakai.
+     */
+    public function remainingRecoveryCodesCount(): int
+    {
+        $codes = json_decode((string) $this->two_factor_recovery_codes, true);
+
+        return is_array($codes) ? count($codes) : 0;
     }
 
     /**
@@ -194,5 +223,13 @@ class User extends Authenticatable
     public function logActivity(): HasMany
     {
         return $this->hasMany(LogActivity::class, 'user_id', 'id');
+    }
+
+    /**
+     * Relasi ke kode OTP email 2FA milik pengguna ini.
+     */
+    public function twoFactorEmailCodes(): HasMany
+    {
+        return $this->hasMany(TwoFactorEmailCode::class, 'user_id', 'id');
     }
 }

@@ -6,8 +6,10 @@ use App\Models\DocumentPelanggan;
 use App\Models\KatalogMobil;
 use App\Models\KategoriMobil;
 use App\Models\User;
+use App\Services\TwoFactorService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
+use PragmaRX\Google2FA\Google2FA;
 use Tests\TestCase;
 
 class AdminPanelTest extends TestCase
@@ -34,14 +36,24 @@ class AdminPanelTest extends TestCase
     }
 
     /**
-     * Login sebagai admin langsung menuju panel admin.
+     * Login sebagai admin melewati tantangan 2FA TOTP lalu menuju panel admin.
      */
     public function test_admin_login_redirects_to_admin_dashboard(): void
     {
         $admin = User::factory()->create(['role' => 'admin', 'email' => 'admin-'.Str::lower(Str::random(6)).'@mazseh.test']);
+        $secret = app(TwoFactorService::class)->generateTotpSecret();
+        $admin->forceFill([
+            'two_factor_secret' => $secret,
+            'two_factor_confirmed_at' => now(),
+        ])->save();
 
         $this->post(route('login.post'), ['email' => $admin->email, 'password' => 'password'])
-            ->assertRedirect(route('admin.dashboard'));
+            ->assertRedirect(route('two-factor.challenge'));
+        $this->assertGuest();
+
+        $this->post(route('two-factor.challenge.verify'), [
+            'code' => (new Google2FA)->getCurrentOtp($secret),
+        ])->assertRedirect(route('admin.dashboard'));
     }
 
     /**

@@ -6,17 +6,20 @@ use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Models\User;
 use App\Services\AccountLifecycleService;
+use App\Services\TwoFactorService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Facades\Route;
 use Illuminate\View\View;
 
 class AuthController extends Controller
 {
-    public function __construct(public AccountLifecycleService $accountLifecycle) {}
+    public function __construct(
+        public AccountLifecycleService $accountLifecycle,
+        public TwoFactorService $twoFactor,
+    ) {}
 
     /**
      * Tampilkan form login.
@@ -46,17 +49,42 @@ class AuthController extends Controller
                 ->with('status', 'Akun Anda dinonaktifkan karena tidak aktif lebih dari 30 hari. Tautan aktivasi telah dikirim ke email Anda.');
         }
 
-        // Cegah Session Fixation dengan meregenerasi ID sesi baru
-        $request->session()->regenerate();
+        if ($user->usesTotpTwoFactor()) {
+            $mode = $user->hasConfirmedTotp() ? 'totp_challenge' : 'totp_setup';
+        } else {
+            $mode = 'email_otp';
+        }
 
-        $defaultDestination = match ($user->role) {
-            'admin' => Route::has('admin.dashboard') ? route('admin.dashboard') : route('home'),
-            'kasir' => Route::has('kasir.dashboard') ? route('kasir.dashboard') : route('home'),
-            default => route('home'),
-        };
+        $request->session()->forget('two_factor');
+        $request->session()->put('two_factor', [
+            'user_id' => $user->id,
+            'remember' => $request->boolean('remember'),
+            'mode' => $mode,
+            'expires_at' => now()->addMinutes(TwoFactorService::CHALLENGE_SESSION_TTL_MINUTES)->timestamp,
+        ]);
 
-        return redirect()->intended($defaultDestination)
-            ->with('success', 'Selamat datang kembali, '.$user->name.'!');
+        if ($mode === 'totp_setup') {
+            $secret = $this->twoFactor->generateTotpSecret();
+            $request->session()->put('two_factor.setup_secret', $secret);
+
+            return redirect()->route('two-factor.setup');
+        }
+
+        if ($mode === 'totp_challenge') {
+            return redirect()->route('two-factor.challenge');
+        }
+
+        $plainOtp = $this->twoFactor->issueEmailOtp($user);
+        RateLimiter::hit('2fa-otp-resend|'.$user->id, TwoFactorService::EMAIL_OTP_RESEND_SECONDS);
+
+        if ($this->twoFactor->shouldShowDevOtpBanner()) {
+            $request->session()->put('two_factor.dev_otp_preview', $plainOtp);
+        } else {
+            $request->session()->forget('two_factor.dev_otp_preview');
+        }
+
+        return redirect()->route('two-factor.challenge')
+            ->with('status', 'Kode verifikasi 6 digit (OTP) telah dikirim ke email terdaftar Anda.');
     }
 
     /**

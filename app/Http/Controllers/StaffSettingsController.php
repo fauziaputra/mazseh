@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\LogActivity;
+use App\Models\User;
+use App\Services\ActivityLogService;
+use App\Services\TwoFactorService;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,17 +17,31 @@ use Illuminate\View\View;
 
 class StaffSettingsController extends Controller
 {
+    public function __construct(
+        public TwoFactorService $twoFactor,
+        public ActivityLogService $activityLog,
+    ) {}
+
     /**
-     * Halaman pengaturan akun staf: profil, kata sandi, sesi aktif, dan jejak aktivitas.
+     * Halaman pengaturan akun staf: profil, kata sandi, 2FA TOTP, sesi aktif, dan jejak aktivitas.
      */
     public function edit(Request $request): View
     {
+        /** @var User $user */
         $user = $request->user();
+        $pendingSecret = $request->session()->get('staff_totp_rotation_secret');
+        $rotationSecret = is_string($pendingSecret) && $pendingSecret !== '' ? $pendingSecret : null;
 
         return view('staff.settings', [
             'user' => $user,
             'otherSessionCount' => $this->otherSessionsQuery($request)?->count(),
             'activities' => LogActivity::where('user_id', $user->id)->orderByDesc('id_log')->limit(10)->get(),
+            'remainingRecoveryCodes' => $user->remainingRecoveryCodesCount(),
+            'freshRecoveryCodes' => $request->session()->pull('staff_fresh_recovery_codes'),
+            'rotationSecret' => $rotationSecret,
+            'rotationQrSvg' => $rotationSecret !== null
+                ? $this->twoFactor->renderQrCodeSvg($this->twoFactor->buildOtpAuthUrl($user, $rotationSecret))
+                : null,
         ]);
     }
 
@@ -83,6 +100,115 @@ class StaffSettingsController extends Controller
         LogActivity::record('sessions', 'DELETE', "Mengeluarkan {$removed} sesi lain dari akun sendiri.");
 
         return back()->with('success', "{$removed} sesi di perangkat lain telah dikeluarkan.");
+    }
+
+    /**
+     * Buat ulang 8 kode pemulihan 2FA baru (wajib konfirmasi kata sandi saat ini).
+     */
+    public function regenerateRecoveryCodes(Request $request): RedirectResponse
+    {
+        $request->validateWithBag('twoFactorRecovery', [
+            'current_password_recovery' => ['required', 'current_password'],
+        ], [
+            'current_password_recovery.required' => 'Kata sandi saat ini wajib diisi.',
+            'current_password_recovery.current_password' => 'Kata sandi saat ini tidak sesuai.',
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        if (! $user->hasConfirmedTotp()) {
+            return back()->with('error', '2FA TOTP belum aktif pada akun ini.');
+        }
+
+        $codes = $this->twoFactor->regenerateRecoveryCodes($user);
+        $request->session()->put('staff_fresh_recovery_codes', $codes);
+
+        return back()->with('success', '8 kode pemulihan baru telah dibuat. Simpan segera karena hanya ditampilkan satu kali.');
+    }
+
+    /**
+     * Mulai proses pergantian perangkat Authenticator (wajib kata sandi saat ini + 1 kode TOTP aktif).
+     */
+    public function startTotpRotation(Request $request): RedirectResponse
+    {
+        $validated = $request->validateWithBag('twoFactorRotate', [
+            'current_password_rotate' => ['required', 'current_password'],
+            'current_totp_code' => ['required', 'string', 'max:20'],
+        ], [
+            'current_password_rotate.required' => 'Kata sandi saat ini wajib diisi.',
+            'current_password_rotate.current_password' => 'Kata sandi saat ini tidak sesuai.',
+            'current_totp_code.required' => 'Kode 6 digit dari Authenticator aktif wajib diisi.',
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        if (! $user->hasConfirmedTotp()) {
+            return back()->with('error', '2FA TOTP belum aktif pada akun ini.');
+        }
+
+        if (! $this->twoFactor->verifyTotpLogin($user, (string) $validated['current_totp_code'])) {
+            $this->activityLog->log(
+                'users',
+                'LOGIN_FAILED',
+                "Gagal verifikasi kode TOTP saat memulai rotasi Authenticator untuk {$user->email}.",
+                $user->id,
+                $request->ip()
+            );
+
+            return back()->withErrors([
+                'current_totp_code' => 'Kode Authenticator aktif tidak cocok atau sudah pernah digunakan.',
+            ], 'twoFactorRotate');
+        }
+
+        $newSecret = $this->twoFactor->generateTotpSecret();
+        $request->session()->put('staff_totp_rotation_secret', $newSecret);
+
+        return back()->with('success', 'Pindai QR Code baru di bawah lalu masukkan 6 digit dari perangkat Authenticator baru Anda.');
+    }
+
+    /**
+     * Selesaikan pergantian perangkat Authenticator, buat 8 kode pemulihan baru, dan keluarkan sesi lain.
+     */
+    public function confirmTotpRotation(Request $request): RedirectResponse
+    {
+        $newSecret = $request->session()->get('staff_totp_rotation_secret');
+
+        if (! is_string($newSecret) || $newSecret === '') {
+            return back()->with('error', 'Sesi pergantian perangkat Authenticator tidak ditemukan. Silakan mulai ulang.');
+        }
+
+        $validated = $request->validateWithBag('twoFactorRotate', [
+            'new_totp_code' => ['required', 'string', 'max:20'],
+        ], [
+            'new_totp_code.required' => 'Kode 6 digit dari perangkat Authenticator baru wajib diisi.',
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        $plainCodes = $this->twoFactor->confirmTotpSetup($user, $newSecret, (string) $validated['new_totp_code'], $user->id);
+
+        if ($plainCodes === null) {
+            $this->activityLog->log(
+                'users',
+                'LOGIN_FAILED',
+                "Gagal konfirmasi kode TOTP perangkat baru saat rotasi Authenticator untuk {$user->email}.",
+                $user->id,
+                $request->ip()
+            );
+
+            return back()->withErrors([
+                'new_totp_code' => 'Kode 6 digit dari perangkat baru tidak cocok.',
+            ], 'twoFactorRotate');
+        }
+
+        $request->session()->forget('staff_totp_rotation_secret');
+        $this->otherSessionsQuery($request)?->delete();
+        $request->session()->put('staff_fresh_recovery_codes', $plainCodes);
+
+        return back()->with('success', 'Perangkat Authenticator berhasil diperbarui dan sesi lain telah dikeluarkan.');
     }
 
     /**

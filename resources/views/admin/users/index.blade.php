@@ -127,9 +127,29 @@
                                         <button type="submit" class="btn btn-outline btn-small">Simpan</button>
                                     </form>
                                 @endif
+                                @if($user->usesTotpTwoFactor())
+                                    <div style="margin-top:6px;">
+                                        @if($user->hasConfirmedTotp())
+                                            <span class="badge green"><x-icon name="shield" />2FA Aktif</span>
+                                        @else
+                                            <span class="badge amber"><x-icon name="shield" />2FA Belum Setup</span>
+                                        @endif
+                                    </div>
+                                @endif
                             </td>
                             <td class="text-right">
                                 <div class="inline-actions" style="justify-content:flex-end;">
+                                    @if($user->usesTotpTwoFactor() && ! $user->is(Auth::user()) && $user->hasConfirmedTotp())
+                                        <form
+                                            action="{{ route('admin.users.reset-2fa', $user->id) }}"
+                                            method="POST"
+                                            data-confirm="Reset 2FA TOTP staf ini? Sesi aktifnya akan dikeluarkan."
+                                            aria-label="Reset 2FA {{ $user->name }}"
+                                        >
+                                            @csrf
+                                            <button type="submit" class="btn btn-outline btn-small">Reset 2FA</button>
+                                        </form>
+                                    @endif
                                     @if(! $user->is(Auth::user()))
                                         <form
                                             action="{{ route('admin.users.toggle-status', $user->id) }}"
