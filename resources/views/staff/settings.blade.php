@@ -244,7 +244,7 @@
                     <p class="small spaced">Daftar sesi hanya tersedia bila sesi disimpan di database.</p>
                 @else
                     <p class="small spaced">
-                        Akun ini aktif di <strong>{{ $otherSessionCount }}</strong> perangkat lain selain perangkat ini.
+                        Akun ini aktif di <strong>{{ $otherSessionCount }}</strong> perangkat lain selain perangkat ini. Mengeluarkan perangkat lain juga mencabut perangkat tepercaya 2FA pada perangkat tersebut.
                     </p>
                     <form action="{{ route('staff.settings.sessions') }}" method="POST" class="spaced">
                         @csrf

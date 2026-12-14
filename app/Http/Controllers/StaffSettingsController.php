@@ -80,6 +80,7 @@ class StaffSettingsController extends Controller
         $request->user()->update(['password' => Hash::make($validated['password'])]);
         $request->session()->regenerate();
         $this->otherSessionsQuery($request)?->delete();
+        $this->twoFactor->revokeTrustedDevices($request->user());
         LogActivity::record('users', 'UPDATE', 'Mengganti kata sandi akun sendiri dan mengeluarkan sesi lain.');
 
         return back()->with('success', 'Kata sandi diganti. Sesi di perangkat lain telah dikeluarkan.');
@@ -97,6 +98,10 @@ class StaffSettingsController extends Controller
         ]);
 
         $removed = $this->otherSessionsQuery($request)?->delete() ?? 0;
+        $this->twoFactor->revokeTrustedDevices(
+            $request->user(),
+            $this->twoFactor->currentTrustedDeviceSelector($request)
+        );
         LogActivity::record('sessions', 'DELETE', "Mengeluarkan {$removed} sesi lain dari akun sendiri.");
 
         return back()->with('success', "{$removed} sesi di perangkat lain telah dikeluarkan.");
@@ -206,6 +211,7 @@ class StaffSettingsController extends Controller
 
         $request->session()->forget('staff_totp_rotation_secret');
         $this->otherSessionsQuery($request)?->delete();
+        $this->twoFactor->revokeTrustedDevices($user);
         $request->session()->put('staff_fresh_recovery_codes', $plainCodes);
 
         return back()->with('success', 'Perangkat Authenticator berhasil diperbarui dan sesi lain telah dikeluarkan.');

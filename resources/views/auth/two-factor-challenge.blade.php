@@ -47,7 +47,7 @@
                     >
                 </div>
                 @error('code')<p class="field-error">{{ $message }}</p>@enderror
-                <p class="hint">Maksimal 5 kali percobaan. Periksa juga folder Spam/Promosi jika email belum terlihat.</p>
+                <p class="hint">Maksimal 5 kali percobaan. Setelah terverifikasi, browser ini diingat otomatis selama {{ $trustedDeviceHours }} jam.</p>
             </div>
 
             <button type="submit" class="btn btn-primary wfull">Verifikasi &amp; Masuk</button>
@@ -107,7 +107,7 @@
                     >
                 </div>
                 @error('code')<p class="field-error">{{ $message }}</p>@enderror
-                <p class="hint">Buka Google Authenticator atau Authy lalu masukkan 6 digit terbaru.</p>
+                <p class="hint">Buka Google Authenticator atau Authy lalu masukkan 6 digit terbaru. Browser ini diingat otomatis selama {{ $trustedDeviceHours }} jam (1 shift).</p>
             </div>
 
             <div class="field" id="recovery-code-group" @if(! $initialUseRecovery) hidden @endif>

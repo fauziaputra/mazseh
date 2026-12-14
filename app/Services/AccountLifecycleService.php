@@ -143,6 +143,10 @@ class AccountLifecycleService
             DB::table('sessions')->where('user_id', $user->id)->delete();
         }
 
+        if (Schema::hasTable('two_factor_trusted_devices')) {
+            DB::table('two_factor_trusted_devices')->where('user_id', $user->id)->delete();
+        }
+
         if ($reason === self::REASON_INACTIVITY) {
             $this->activityLog->log(
                 'users',

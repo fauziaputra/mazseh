@@ -253,6 +253,7 @@ class AuthSecurityTest extends TestCase
 
         $this->post('/logout');
         $this->assertGuest();
+        $user->twoFactorTrustedDevices()->delete();
 
         $responseWithRemember = $this->completePelangganEmailOtpLogin('remember_test@mazseh.test', 'Rahasia123', true);
 

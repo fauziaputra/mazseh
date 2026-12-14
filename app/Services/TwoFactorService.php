@@ -4,11 +4,14 @@ namespace App\Services;
 
 use App\Mail\TwoFactorEmailOtpMail;
 use App\Models\TwoFactorEmailCode;
+use App\Models\TwoFactorTrustedDevice;
 use App\Models\User;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -28,6 +31,12 @@ class TwoFactorService
     public const RECOVERY_CODE_COUNT = 8;
 
     public const TOTP_WINDOW = 1;
+
+    public const TRUSTED_DEVICE_COOKIE = 'mazseh_2fa_device';
+
+    public const TRUSTED_DEVICE_HOURS_CUSTOMER = 24;
+
+    public const TRUSTED_DEVICE_HOURS_STAFF = 12;
 
     /**
      * Alfabet tidak ambigu untuk kode pemulihan (hindari 0/O dan 1/I).
@@ -272,6 +281,8 @@ class TwoFactorService
             'two_factor_last_used_slice' => null,
         ])->save();
 
+        $this->revokeTrustedDevices($targetUser);
+
         if (Schema::hasTable('sessions')) {
             DB::table('sessions')->where('user_id', $targetUser->id)->delete();
         }
@@ -417,5 +428,162 @@ class TwoFactorService
     public function shouldShowDevOtpBanner(): bool
     {
         return app()->environment('local') && config('mail.default') === 'log';
+    }
+
+    /**
+     * Durasi masa ingat perangkat (dalam jam) sesuai peran pengguna.
+     */
+    public function trustedDeviceHoursFor(User $user): int
+    {
+        return $user->usesTotpTwoFactor()
+            ? self::TRUSTED_DEVICE_HOURS_STAFF
+            : self::TRUSTED_DEVICE_HOURS_CUSTOMER;
+    }
+
+    /**
+     * Periksa apakah browser/perangkat saat ini memiliki cookie Trusted Device 2FA yang valid untuk pengguna ini.
+     */
+    public function hasValidTrustedDevice(User $user, Request $request): bool
+    {
+        if ($user->usesTotpTwoFactor() && ! $user->hasConfirmedTotp()) {
+            return false;
+        }
+
+        if (! Schema::hasTable('two_factor_trusted_devices')) {
+            return false;
+        }
+
+        $parsed = $this->parseTrustedDeviceCookie($request);
+
+        if ($parsed === null) {
+            return false;
+        }
+
+        $device = TwoFactorTrustedDevice::query()
+            ->where('selector', $parsed['selector'])
+            ->where('user_id', $user->id)
+            ->first();
+
+        if (! $device) {
+            return false;
+        }
+
+        if ($device->isExpired()) {
+            $device->delete();
+
+            return false;
+        }
+
+        $expectedTokenHash = hash('sha256', $parsed['validator']);
+        $expectedUaHash = hash('sha256', (string) $request->userAgent());
+
+        if (! hash_equals($device->token_hash, $expectedTokenHash) || ! hash_equals($device->user_agent_hash, $expectedUaHash)) {
+            return false;
+        }
+
+        $device->update(['last_used_at' => now()]);
+
+        return true;
+    }
+
+    /**
+     * Terbitkan token perangkat tepercaya (split selector:validator) dan antrekan cookie HttpOnly terenkripsi.
+     */
+    public function trustCurrentDevice(User $user, Request $request): void
+    {
+        if (! Schema::hasTable('two_factor_trusted_devices')) {
+            return;
+        }
+
+        // Bersihkan record kedaluwarsa serta token perangkat lama dari browser yang sama bila ada
+        TwoFactorTrustedDevice::query()
+            ->where('user_id', $user->id)
+            ->where('expires_at', '<=', now())
+            ->delete();
+
+        $existing = $this->parseTrustedDeviceCookie($request);
+        if ($existing !== null) {
+            TwoFactorTrustedDevice::query()
+                ->where('selector', $existing['selector'])
+                ->delete();
+        }
+
+        $hours = $this->trustedDeviceHoursFor($user);
+        $selector = bin2hex(random_bytes(12));
+        $validator = bin2hex(random_bytes(32));
+
+        TwoFactorTrustedDevice::create([
+            'user_id' => $user->id,
+            'selector' => $selector,
+            'token_hash' => hash('sha256', $validator),
+            'user_agent_hash' => hash('sha256', (string) $request->userAgent()),
+            'ip_address' => $request->ip(),
+            'expires_at' => now()->addHours($hours),
+            'last_used_at' => now(),
+            'created_at' => now(),
+        ]);
+
+        Cookie::queue(Cookie::make(
+            self::TRUSTED_DEVICE_COOKIE,
+            "{$selector}:{$validator}",
+            $hours * 60,
+            '/',
+            null,
+            (bool) config('session.secure', false),
+            true,
+            false,
+            'lax'
+        ));
+    }
+
+    /**
+     * Cabut seluruh perangkat tepercaya 2FA milik pengguna (opsional kecualikan selector browser saat ini).
+     */
+    public function revokeTrustedDevices(User $user, ?string $exceptSelector = null): int
+    {
+        if (! Schema::hasTable('two_factor_trusted_devices')) {
+            return 0;
+        }
+
+        $query = TwoFactorTrustedDevice::query()->where('user_id', $user->id);
+
+        if ($exceptSelector !== null && $exceptSelector !== '') {
+            $query->where('selector', '!=', $exceptSelector);
+        }
+
+        return $query->delete();
+    }
+
+    /**
+     * Ambil selector perangkat tepercaya dari cookie request saat ini (bila valid).
+     */
+    public function currentTrustedDeviceSelector(Request $request): ?string
+    {
+        return $this->parseTrustedDeviceCookie($request)['selector'] ?? null;
+    }
+
+    /**
+     * Parse cookie perangkat tepercaya berformat selector:validator.
+     *
+     * @return array{selector: string, validator: string}|null
+     */
+    private function parseTrustedDeviceCookie(Request $request): ?array
+    {
+        $raw = $request->cookie(self::TRUSTED_DEVICE_COOKIE);
+
+        if (! is_string($raw) || ! str_contains($raw, ':')) {
+            return null;
+        }
+
+        $parts = explode(':', $raw, 2);
+
+        if (count($parts) !== 2 || $parts[0] === '' || $parts[1] === '') {
+            return null;
+        }
+
+        return [
+            'selector' => $parts[0],
+            'validator' => $parts[1],
+        ];
     }
 }

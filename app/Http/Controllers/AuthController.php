@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password as PasswordRule;
@@ -55,6 +56,21 @@ class AuthController extends Controller
 
             return redirect()->route('account.inactive')
                 ->with('status', 'Akun Anda dinonaktifkan karena tidak aktif lebih dari 30 hari. Tautan aktivasi telah dikirim ke email Anda.');
+        }
+
+        if ($this->twoFactor->hasValidTrustedDevice($user, $request)) {
+            Auth::login($user, $request->boolean('remember'));
+            $request->session()->regenerate();
+            $this->accountLifecycle->touchActivity($user, force: true);
+
+            $defaultDestination = match ($user->role) {
+                'admin' => Route::has('admin.dashboard') ? route('admin.dashboard') : route('home'),
+                'kasir' => Route::has('kasir.dashboard') ? route('kasir.dashboard') : route('home'),
+                default => route('home'),
+            };
+
+            return redirect()->intended($defaultDestination)
+                ->with('success', 'Selamat datang kembali, '.$user->name.'!');
         }
 
         if ($user->usesTotpTwoFactor()) {
@@ -219,6 +235,8 @@ class AuthController extends Controller
                 if (Schema::hasTable('sessions')) {
                     DB::table('sessions')->where('user_id', $user->id)->delete();
                 }
+
+                $this->twoFactor->revokeTrustedDevices($user);
 
                 RateLimiter::clear(Str::transliterate(Str::lower($user->email).'|'.$request->ip()));
 

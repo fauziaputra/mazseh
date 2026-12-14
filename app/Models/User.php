@@ -252,4 +252,12 @@ class User extends Authenticatable
     {
         return $this->hasMany(TwoFactorEmailCode::class, 'user_id', 'id');
     }
+
+    /**
+     * Relasi ke daftar perangkat tepercaya 2FA milik pengguna ini.
+     */
+    public function twoFactorTrustedDevices(): HasMany
+    {
+        return $this->hasMany(TwoFactorTrustedDevice::class, 'user_id', 'id');
+    }
 }

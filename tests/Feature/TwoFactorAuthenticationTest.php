@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Mail\TwoFactorEmailOtpMail;
 use App\Models\LogActivity;
 use App\Models\TwoFactorEmailCode;
+use App\Models\TwoFactorTrustedDevice;
 use App\Models\User;
 use App\Services\TwoFactorService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -329,9 +330,10 @@ class TwoFactorAuthenticationTest extends TestCase
         $this->assertAuthenticatedAs($kasir);
         $this->assertNotNull($kasir->fresh()->two_factor_last_used_slice);
 
-        // 2. Logout & segera coba login ulang dengan kode TOTP 6 digit yang PERSIS SAMA -> DITOLAK (replay protection)
+        // 2. Logout & segera coba login ulang dari perangkat baru dengan kode TOTP 6 digit yang PERSIS SAMA -> DITOLAK (replay protection)
         $this->post(route('logout'));
         $this->assertGuest();
+        $kasir->twoFactorTrustedDevices()->delete();
 
         $this->post(route('login.post'), [
             'email' => $kasir->email,
@@ -536,5 +538,211 @@ class TwoFactorAuthenticationTest extends TestCase
         $this->assertNull($admin->two_factor_recovery_codes);
         $this->assertNull($admin->two_factor_confirmed_at);
         $this->assertNull($admin->two_factor_last_used_slice);
+    }
+
+    /**
+     * Perangkat tepercaya pelanggan berlaku 24 jam di browser sama, tetap wajib OTP di browser baru, dan wajib OTP lagi setelah > 24 jam.
+     */
+    public function test_trusted_device_pelanggan_berlaku_24_jam_di_browser_sama_dan_wajib_otp_di_browser_baru(): void
+    {
+        Mail::fake();
+
+        $email = 'trusted-cust-'.Str::lower(Str::random(6)).'@mazseh.test';
+        $pelanggan = User::factory()->create([
+            'role' => 'pelanggan',
+            'email' => $email,
+            'password' => Hash::make('Rahasia123'),
+        ]);
+
+        // 1. Login pertama di Browser A -> wajib OTP Email & menerbitkan Trusted Device cookie 24 jam
+        $this->withHeader('User-Agent', 'Browser-A/1.0')
+            ->post(route('login.post'), [
+                'email' => $email,
+                'password' => 'Rahasia123',
+            ])->assertRedirect(route('two-factor.challenge'));
+
+        $otp = null;
+        Mail::assertSent(TwoFactorEmailOtpMail::class, function (TwoFactorEmailOtpMail $mail) use ($pelanggan, &$otp): bool {
+            if ($mail->hasTo($pelanggan->email)) {
+                $otp = $mail->otpCode;
+
+                return true;
+            }
+
+            return false;
+        });
+
+        $verifyResponse = $this->withHeader('User-Agent', 'Browser-A/1.0')
+            ->post(route('two-factor.challenge.verify'), ['code' => $otp]);
+
+        $verifyResponse->assertRedirect(route('home'));
+        $verifyResponse->assertCookie(TwoFactorService::TRUSTED_DEVICE_COOKIE);
+        $this->assertAuthenticatedAs($pelanggan);
+
+        $trustedCookieValue = $verifyResponse->getCookie(TwoFactorService::TRUSTED_DEVICE_COOKIE)?->getValue();
+        $this->assertNotNull($trustedCookieValue);
+        $this->assertSame(1, TwoFactorTrustedDevice::where('user_id', $pelanggan->id)->count());
+
+        // 2. Logout lalu login lagi di Browser A dalam 24 jam -> langsung masuk tanpa OTP baru
+        $this->post(route('logout'));
+        $this->assertGuest();
+
+        Mail::fake();
+        $this->withHeader('User-Agent', 'Browser-A/1.0')
+            ->withCookie(TwoFactorService::TRUSTED_DEVICE_COOKIE, (string) $trustedCookieValue)
+            ->post(route('login.post'), [
+                'email' => $email,
+                'password' => 'Rahasia123',
+            ])->assertRedirect(route('home'));
+
+        $this->assertAuthenticatedAs($pelanggan);
+        Mail::assertNothingSent();
+
+        // 3. Login dari Browser B (User-Agent berbeda) meski membawa cookie -> tetap wajib OTP
+        $this->post(route('logout'));
+        $this->assertGuest();
+
+        Mail::fake();
+        $this->withHeader('User-Agent', 'Browser-B-Attacker/2.0')
+            ->withCookie(TwoFactorService::TRUSTED_DEVICE_COOKIE, (string) $trustedCookieValue)
+            ->post(route('login.post'), [
+                'email' => $email,
+                'password' => 'Rahasia123',
+            ])->assertRedirect(route('two-factor.challenge'));
+
+        $this->assertGuest();
+        Mail::assertSent(TwoFactorEmailOtpMail::class, function (TwoFactorEmailOtpMail $mail) use ($pelanggan): bool {
+            return $mail->hasTo($pelanggan->email);
+        });
+
+        // 4. Setelah melewati 24 jam, Browser A wajib OTP lagi
+        $this->travel(24 * 60 + 1)->minutes();
+        try {
+            Mail::fake();
+            $this->withHeader('User-Agent', 'Browser-A/1.0')
+                ->withCookie(TwoFactorService::TRUSTED_DEVICE_COOKIE, (string) $trustedCookieValue)
+                ->post(route('login.post'), [
+                    'email' => $email,
+                    'password' => 'Rahasia123',
+                ])->assertRedirect(route('two-factor.challenge'));
+
+            $this->assertGuest();
+            Mail::assertSent(TwoFactorEmailOtpMail::class, function (TwoFactorEmailOtpMail $mail) use ($pelanggan): bool {
+                return $mail->hasTo($pelanggan->email);
+            });
+        } finally {
+            $this->travelBack();
+        }
+    }
+
+    /**
+     * Perangkat tepercaya staf (Admin/Kasir) berlaku 12 jam di browser sama, kedaluwarsa > 12 jam, tidak diterbitkan oleh Recovery Code, dan hangus saat ganti sandi / reset 2FA.
+     */
+    public function test_trusted_device_staf_berlaku_12_jam_dan_hangus_saat_perubahan_keamanan(): void
+    {
+        $twoFactor = app(TwoFactorService::class);
+        $google2fa = new Google2FA;
+
+        $kasir = User::factory()->create([
+            'role' => 'kasir',
+            'email' => 'trusted-kasir-'.Str::lower(Str::random(6)).'@mazseh.test',
+            'password' => Hash::make('Rahasia123'),
+        ]);
+
+        $secret = $twoFactor->generateTotpSecret();
+        $recoveryPair = $twoFactor->generateRecoveryCodesPair();
+        $kasir->forceFill([
+            'two_factor_secret' => $secret,
+            'two_factor_recovery_codes' => json_encode($recoveryPair['hashed'], JSON_THROW_ON_ERROR),
+            'two_factor_confirmed_at' => now(),
+            'two_factor_last_used_slice' => null,
+        ])->save();
+
+        // 1. Login via Recovery Code darurat TIDAK menerbitkan cookie Trusted Device
+        $this->withHeader('User-Agent', 'Emergency-Browser/1.0')
+            ->post(route('login.post'), [
+                'email' => $kasir->email,
+                'password' => 'Rahasia123',
+            ])->assertRedirect(route('two-factor.challenge'));
+
+        $recoveryResponse = $this->withHeader('User-Agent', 'Emergency-Browser/1.0')
+            ->post(route('two-factor.challenge.verify'), [
+                'use_recovery' => '1',
+                'recovery_code' => $recoveryPair['plain'][0],
+            ]);
+        $recoveryResponse->assertRedirect(route('kasir.dashboard'));
+        $recoveryResponse->assertCookieMissing(TwoFactorService::TRUSTED_DEVICE_COOKIE);
+        $this->assertSame(0, TwoFactorTrustedDevice::where('user_id', $kasir->id)->count());
+
+        $this->post(route('logout'));
+
+        // 2. Login via TOTP valid menerbitkan Trusted Device 12 jam
+        $this->withHeader('User-Agent', 'Staff-Browser/1.0')
+            ->post(route('login.post'), [
+                'email' => $kasir->email,
+                'password' => 'Rahasia123',
+            ])->assertRedirect(route('two-factor.challenge'));
+
+        $totpCode = $google2fa->oathTotp($secret, (int) floor(now()->timestamp / 30));
+        $totpResponse = $this->withHeader('User-Agent', 'Staff-Browser/1.0')
+            ->post(route('two-factor.challenge.verify'), ['code' => $totpCode]);
+
+        $totpResponse->assertRedirect(route('kasir.dashboard'));
+        $totpResponse->assertCookie(TwoFactorService::TRUSTED_DEVICE_COOKIE);
+        $staffCookie = $totpResponse->getCookie(TwoFactorService::TRUSTED_DEVICE_COOKIE)?->getValue();
+        $this->assertNotNull($staffCookie);
+
+        // 3. Login ulang dalam 12 jam dari browser sama -> langsung ke dashboard kasir tanpa TOTP
+        $this->post(route('logout'));
+        $this->withHeader('User-Agent', 'Staff-Browser/1.0')
+            ->withCookie(TwoFactorService::TRUSTED_DEVICE_COOKIE, (string) $staffCookie)
+            ->post(route('login.post'), [
+                'email' => $kasir->email,
+                'password' => 'Rahasia123',
+            ])->assertRedirect(route('kasir.dashboard'));
+        $this->assertAuthenticatedAs($kasir);
+
+        // 4. Ganti kata sandi di /pengaturan mencabut seluruh Trusted Device
+        $this->actingAs($kasir)
+            ->put(route('staff.settings.password'), [
+                'current_password' => 'Rahasia123',
+                'password' => 'SandiBaru99',
+                'password_confirmation' => 'SandiBaru99',
+            ])->assertSessionHasNoErrors();
+
+        $this->assertSame(0, TwoFactorTrustedDevice::where('user_id', $kasir->id)->count());
+
+        // Login ulang memakai cookie lama -> wajib TOTP lagi
+        $this->post(route('logout'));
+        $this->withHeader('User-Agent', 'Staff-Browser/1.0')
+            ->withCookie(TwoFactorService::TRUSTED_DEVICE_COOKIE, (string) $staffCookie)
+            ->post(route('login.post'), [
+                'email' => $kasir->email,
+                'password' => 'SandiBaru99',
+            ])->assertRedirect(route('two-factor.challenge'));
+        $this->assertGuest();
+
+        // 5. Terbitkan lagi lalu uji kedaluwarsa setelah > 12 jam
+        $this->travel(31)->seconds();
+        try {
+            $freshCode = $google2fa->oathTotp($secret, (int) floor(now()->timestamp / 30));
+            $freshResp = $this->withHeader('User-Agent', 'Staff-Browser/1.0')
+                ->post(route('two-factor.challenge.verify'), ['code' => $freshCode]);
+            $freshResp->assertRedirect(route('kasir.dashboard'));
+            $freshCookie = (string) $freshResp->getCookie(TwoFactorService::TRUSTED_DEVICE_COOKIE)?->getValue();
+
+            $this->post(route('logout'));
+            $this->travel(12 * 60 + 1)->minutes();
+
+            $this->withHeader('User-Agent', 'Staff-Browser/1.0')
+                ->withCookie(TwoFactorService::TRUSTED_DEVICE_COOKIE, $freshCookie)
+                ->post(route('login.post'), [
+                    'email' => $kasir->email,
+                    'password' => 'SandiBaru99',
+                ])->assertRedirect(route('two-factor.challenge'));
+            $this->assertGuest();
+        } finally {
+            $this->travelBack();
+        }
     }
 }

@@ -59,6 +59,7 @@ class TwoFactorController extends Controller
             'maskedEmail' => $this->twoFactor->maskEmail($user->email),
             'cooldownSeconds' => $cooldownSeconds,
             'devOtpPreview' => is_string($devOtpPreview) ? $devOtpPreview : null,
+            'trustedDeviceHours' => $this->twoFactor->trustedDeviceHoursFor($user),
         ]);
     }
 
@@ -126,7 +127,7 @@ class TwoFactorController extends Controller
             ]);
 
             if ($this->twoFactor->consumeRecoveryCode($user, (string) $validated['recovery_code'])) {
-                return $this->completeAuthenticatedLogin($request, $user, $remember);
+                return $this->completeAuthenticatedLogin($request, $user, $remember, null, false);
             }
 
             $this->activityLog->log(
@@ -340,7 +341,8 @@ class TwoFactorController extends Controller
         Request $request,
         User $user,
         bool $remember,
-        ?string $overrideRedirect = null
+        ?string $overrideRedirect = null,
+        bool $trustDevice = true
     ): RedirectResponse {
         $request->session()->forget('two_factor');
 
@@ -350,6 +352,10 @@ class TwoFactorController extends Controller
         $request->session()->regenerate();
 
         $this->accountLifecycle->touchActivity($user, force: true);
+
+        if ($trustDevice) {
+            $this->twoFactor->trustCurrentDevice($user, $request);
+        }
 
         if ($overrideRedirect !== null) {
             return redirect($overrideRedirect)
