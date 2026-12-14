@@ -21,6 +21,8 @@ class LogActivityController extends Controller
         'DELETE',
         'LOGIN_FAILED',
         'SQLI_ATTEMPT',
+        'VIEW_DOCUMENT',
+        'SYSTEM_MAINTENANCE',
     ];
 
     /**

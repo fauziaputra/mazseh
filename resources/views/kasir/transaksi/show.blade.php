@@ -288,6 +288,8 @@
                             <a href="{{ route('files.document', [$customer->id, 'sim']) }}" target="_blank" rel="noopener" class="btn btn-outline btn-small" aria-label="Lihat SIM" title="Lihat SIM"><x-icon name="eye" /><span>SIM</span></a>
                         @endif
                     </div>
+                @elseif($document?->isVerifiedWithPurgedFiles())
+                    <p class="small muted spaced">Foto KTP &amp; SIM telah dihapus otomatis demi privasi &mdash; status terverifikasi tetap aktif.</p>
                 @endif
             </section>
         </div>

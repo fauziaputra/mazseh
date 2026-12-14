@@ -20,7 +20,21 @@ class DocumentPelanggan extends Model
         'file_sim',
         'status_verifikasi',
         'catatan_verifikasi',
+        'verified_at',
+        'verified_by',
+        'files_purged_at',
     ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'verified_at' => 'datetime',
+            'files_purged_at' => 'datetime',
+        ];
+    }
 
     /**
      * Relasi ke data pengguna pemilik dokumen.
@@ -28,6 +42,32 @@ class DocumentPelanggan extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id', 'id');
+    }
+
+    /**
+     * Relasi ke staf yang memverifikasi dokumen pelanggan.
+     */
+    public function verifiedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'verified_by', 'id');
+    }
+
+    /**
+     * Periksa apakah berkas fisik KTP atau SIM masih tersimpan.
+     */
+    public function hasStoredFiles(): bool
+    {
+        return filled($this->file_ktp) || filled($this->file_sim);
+    }
+
+    /**
+     * Periksa apakah dokumen sudah disetujui namun file fisiknya telah dihapus otomatis demi privasi.
+     */
+    public function isVerifiedWithPurgedFiles(): bool
+    {
+        return $this->status_verifikasi === 'disetujui'
+            && ! $this->hasStoredFiles()
+            && $this->files_purged_at !== null;
     }
 
     /**

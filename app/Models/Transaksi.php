@@ -17,6 +17,20 @@ class Transaksi extends Model
      */
     public const MAX_RESCHEDULE_COUNT = 2;
 
+    /**
+     * Status transaksi yang masih aktif berjalan.
+     *
+     * @var list<string>
+     */
+    public const ACTIVE_STATUSES = ['menunggu_pembayaran', 'dikonfirmasi', 'sedang_disewa'];
+
+    /**
+     * Status transaksi yang sudah ditutup/selesai.
+     *
+     * @var list<string>
+     */
+    public const CLOSED_STATUSES = ['selesai', 'dibatalkan'];
+
     protected $table = 'transaksi';
 
     protected $primaryKey = 'id_transaksi';
@@ -36,6 +50,7 @@ class Transaksi extends Model
         'longitude',
         'titik_jemput',
         'waktu_pesan',
+        'waktu_selesai',
         'kode_booking',
         'waktu_ambil',
         'metode_pengambilan',
@@ -49,6 +64,7 @@ class Transaksi extends Model
             'tanggal_mulai' => 'date',
             'tanggal_selesai' => 'date',
             'waktu_pesan' => 'datetime',
+            'waktu_selesai' => 'datetime',
             'total_harga' => 'decimal:2',
             'reschedule_count' => 'integer',
         ];

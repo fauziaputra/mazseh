@@ -121,21 +121,36 @@
                         </div>
 
                         <!-- Document Upload Grid -->
+                        @php
+                            $isVerifiedDoc = $document && $document->status_verifikasi === 'disetujui';
+                            $requireKtpUpload = ! $isVerifiedDoc && blank($document?->file_ktp);
+                            $requireSimUpload = ! $isVerifiedDoc && blank($document?->file_sim);
+                        @endphp
                         <div style="margin-top:24px;">
-                            <label style="font-weight:600; font-size:14px; margin-bottom:12px; display:block;">Unggah Dokumen Identitas (KTP & SIM)</label>
+                            <label style="font-weight:600; font-size:14px; margin-bottom:12px; display:block;">Unggah Dokumen Identitas (KTP &amp; SIM)</label>
 
-                            @if($document && $document->status_verifikasi === 'disetujui')
+                            @if($document?->isVerifiedWithPurgedFiles())
                                 <div class="notice success" style="margin-bottom:16px;">
                                     <x-icon name="check" />
-                                    <span>Dokumen identitas Anda sudah <strong>Terverifikasi & Disetujui</strong> sebelumnya. Anda tidak perlu mengunggah ulang kecuali ingin memperbarui.</span>
+                                    <span>Dokumen identitas Anda sudah <strong>Terverifikasi &amp; Disetujui</strong> dan foto telah dihapus otomatis demi privasi. Anda tidak perlu mengunggah ulang.</span>
+                                </div>
+                            @elseif($isVerifiedDoc)
+                                <div class="notice success" style="margin-bottom:16px;">
+                                    <x-icon name="check" />
+                                    <span>Dokumen identitas Anda sudah <strong>Terverifikasi &amp; Disetujui</strong> sebelumnya. Anda tidak perlu mengunggah ulang kecuali ingin memperbarui.</span>
+                                </div>
+                            @elseif($document?->status_verifikasi === 'belum_upload' && filled($document->catatan_verifikasi))
+                                <div class="notice warning" style="margin-bottom:16px;">
+                                    <x-icon name="info" />
+                                    <span><strong>Permintaan Upload Ulang dari Staf:</strong> {{ $document->catatan_verifikasi }}</span>
                                 </div>
                             @endif
 
                             <div class="form-grid">
                                 <div class="field">
-                                    <label>Foto KTP Asli @if(!$document) * @endif</label>
+                                    <label for="file_ktp">Foto KTP Asli @if($requireKtpUpload) * @endif</label>
                                     <div class="doc-upload-box">
-                                        <input type="file" name="file_ktp" id="file_ktp" accept="image/*" @if(!$document) required @endif style="border:0; padding:0; background:transparent;">
+                                        <input type="file" name="file_ktp" id="file_ktp" accept="image/jpeg,image/png,image/webp" @if($requireKtpUpload) required @endif style="border:0; padding:0; background:transparent;">
                                         <span class="hint" style="margin-top:6px; display:block;">Format JPG, PNG, atau WebP (Maks 3MB)</span>
                                         @if($document && $document->file_ktp)
                                             <div style="margin-top:10px;">
@@ -146,9 +161,9 @@
                                 </div>
 
                                 <div class="field">
-                                    <label>Foto SIM A Asli @if(!$document) * @endif</label>
+                                    <label for="file_sim">Foto SIM A Asli @if($requireSimUpload) * @endif</label>
                                     <div class="doc-upload-box">
-                                        <input type="file" name="file_sim" id="file_sim" accept="image/*" @if(!$document) required @endif style="border:0; padding:0; background:transparent;">
+                                        <input type="file" name="file_sim" id="file_sim" accept="image/jpeg,image/png,image/webp" @if($requireSimUpload) required @endif style="border:0; padding:0; background:transparent;">
                                         <span class="hint" style="margin-top:6px; display:block;">Format JPG, PNG, atau WebP (Maks 3MB)</span>
                                         @if($document && $document->file_sim)
                                             <div style="margin-top:10px;">

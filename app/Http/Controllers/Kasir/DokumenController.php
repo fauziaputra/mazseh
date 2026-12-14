@@ -7,6 +7,7 @@ use App\Http\Requests\Kasir\VerifyDokumenRequest;
 use App\Models\DocumentPelanggan;
 use App\Models\User;
 use App\Services\ActivityLogService;
+use App\Services\DocumentRetentionService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,7 +15,10 @@ use Illuminate\View\View;
 
 class DokumenController extends Controller
 {
-    public function __construct(public ActivityLogService $activityLog) {}
+    public function __construct(
+        public ActivityLogService $activityLog,
+        public DocumentRetentionService $documentRetention,
+    ) {}
 
     /**
      * Tampilkan daftar dokumen identitas KTP & SIM pelanggan untuk verifikasi.
@@ -52,14 +56,23 @@ class DokumenController extends Controller
     {
         $dokumen = DocumentPelanggan::with('user')->findOrFail($id);
         $validated = $request->validated();
+        $status = $validated['status_verifikasi'];
 
-        $dokumen->update([
-            'status_verifikasi' => $validated['status_verifikasi'],
-            'catatan_verifikasi' => $validated['catatan_verifikasi'] ?? null,
-        ]);
+        if ($status === 'disetujui' && ! $dokumen->hasStoredFiles() && $dokumen->status_verifikasi !== 'disetujui') {
+            return back()->withErrors([
+                'status_verifikasi' => 'Dokumen tidak dapat disetujui karena berkas KTP/SIM belum diunggah.',
+            ]);
+        }
 
         /** @var User $actor */
         $actor = $request->user();
+
+        $dokumen->update([
+            'status_verifikasi' => $status,
+            'catatan_verifikasi' => $validated['catatan_verifikasi'] ?? null,
+            'verified_at' => $status === 'disetujui' ? now() : null,
+            'verified_by' => $status === 'disetujui' ? $actor->id : null,
+        ]);
 
         $this->activityLog->log(
             'document_pelanggan',
@@ -69,5 +82,31 @@ class DokumenController extends Controller
         );
 
         return back()->with('success', 'Status verifikasi dokumen '.$dokumen->user->name.' berhasil diperbarui.');
+    }
+
+    /**
+     * Minta pelanggan mengunggah ulang berkas KTP & SIM dengan catatan alasan wajib.
+     */
+    public function requestReupload(Request $request, int $id): RedirectResponse
+    {
+        $validated = $request->validate(
+            [
+                'catatan_verifikasi' => ['required', 'string', 'max:500'],
+            ],
+            [
+                'catatan_verifikasi.required' => 'Alasan permintaan unggah ulang dokumen wajib diisi.',
+                'catatan_verifikasi.string' => 'Alasan permintaan unggah ulang harus berupa teks.',
+                'catatan_verifikasi.max' => 'Alasan permintaan unggah ulang maksimal 500 karakter.',
+            ]
+        );
+
+        $dokumen = DocumentPelanggan::with('user')->findOrFail($id);
+
+        /** @var User $actor */
+        $actor = $request->user();
+
+        $this->documentRetention->requestReupload($dokumen, $actor, $validated['catatan_verifikasi']);
+
+        return back()->with('success', 'Permintaan unggah ulang dokumen untuk '.$dokumen->user->name.' telah dikirim.');
     }
 }

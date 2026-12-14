@@ -73,10 +73,14 @@
                             <td>
                                 @if($document)
                                     <span class="badge {{ $document->status_badge_class }}"><x-icon name="shield" />{{ $document->status_label }}</span>
-                                    <small class="inline-actions" style="margin-top:6px;">
-                                        @if($document->file_ktp)<a href="{{ route('files.document', [$user->id, 'ktp']) }}" target="_blank" rel="noopener" class="text-link" style="gap:4px;" aria-label="Lihat KTP {{ $user->name }}" title="Lihat KTP {{ $user->name }}"><x-icon name="eye" /><span>KTP</span></a>@endif
-                                        @if($document->file_sim)<a href="{{ route('files.document', [$user->id, 'sim']) }}" target="_blank" rel="noopener" class="text-link" style="gap:4px;" aria-label="Lihat SIM {{ $user->name }}" title="Lihat SIM {{ $user->name }}"><x-icon name="eye" /><span>SIM</span></a>@endif
-                                    </small>
+                                    @if($document->isVerifiedWithPurgedFiles())
+                                        <small class="muted" style="display:block; margin-top:6px;">Foto dihapus otomatis demi privasi</small>
+                                    @elseif($document->file_ktp || $document->file_sim)
+                                        <small class="inline-actions" style="margin-top:6px;">
+                                            @if($document->file_ktp)<a href="{{ route('files.document', [$user->id, 'ktp']) }}" target="_blank" rel="noopener" class="text-link" style="gap:4px;" aria-label="Lihat KTP {{ $user->name }}" title="Lihat KTP {{ $user->name }}"><x-icon name="eye" /><span>KTP</span></a>@endif
+                                            @if($document->file_sim)<a href="{{ route('files.document', [$user->id, 'sim']) }}" target="_blank" rel="noopener" class="text-link" style="gap:4px;" aria-label="Lihat SIM {{ $user->name }}" title="Lihat SIM {{ $user->name }}"><x-icon name="eye" /><span>SIM</span></a>@endif
+                                        </small>
+                                    @endif
                                     @if($document->status_verifikasi === 'menunggu_validasi')
                                         <form action="{{ route('admin.users.document', $user->id) }}" method="POST" class="inline-actions" style="margin-top:8px;" aria-label="Verifikasi dokumen {{ $user->name }}">
                                             @csrf
