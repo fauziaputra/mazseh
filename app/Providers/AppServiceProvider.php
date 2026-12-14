@@ -53,6 +53,13 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(15)->by((string) $request->ip());
         });
 
+        // Batasi pengiriman ulang email aktivasi akun nonaktif maksimal 1 kali per menit per user/IP
+        RateLimiter::for('reactivation-email', function (Request $request): Limit {
+            $pendingId = (string) $request->session()->get('pending_reactivation_user_id', 'guest');
+
+            return Limit::perMinute(1)->by('reactivation|'.$pendingId.'|'.$request->ip());
+        });
+
         // Bagikan ringkasan notifikasi in-app & peringatan dokumen khusus pelanggan ke header dan layout
         View::composer(['components.header', 'components.layouts.app'], function (BladeView $view): void {
             /** @var User|null $user */

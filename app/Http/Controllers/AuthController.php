@@ -5,15 +5,19 @@ namespace App\Http\Controllers;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Models\User;
+use App\Services\AccountLifecycleService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\View\View;
 
 class AuthController extends Controller
 {
+    public function __construct(public AccountLifecycleService $accountLifecycle) {}
+
     /**
      * Tampilkan form login.
      */
@@ -27,13 +31,24 @@ class AuthController extends Controller
      */
     public function login(LoginRequest $request): RedirectResponse
     {
-        $request->authenticate();
+        $user = $request->authenticate();
+
+        if ($user->isDeactivatedForInactivity()) {
+            $request->session()->put('pending_reactivation_user_id', $user->id);
+
+            $key = 'reactivation-send|'.$user->id;
+            if (! RateLimiter::tooManyAttempts($key, 1)) {
+                RateLimiter::hit($key, 60);
+                $this->accountLifecycle->sendReactivationLink($user);
+            }
+
+            return redirect()->route('account.inactive')
+                ->with('status', 'Akun Anda dinonaktifkan karena tidak aktif lebih dari 30 hari. Tautan aktivasi telah dikirim ke email Anda.');
+        }
 
         // Cegah Session Fixation dengan meregenerasi ID sesi baru
         $request->session()->regenerate();
 
-        /** @var User $user */
-        $user = Auth::user();
         $defaultDestination = match ($user->role) {
             'admin' => Route::has('admin.dashboard') ? route('admin.dashboard') : route('home'),
             'kasir' => Route::has('kasir.dashboard') ? route('kasir.dashboard') : route('home'),
@@ -59,12 +74,16 @@ class AuthController extends Controller
     {
         $validated = $request->validated();
 
-        User::create([
+        $user = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
             'phone' => $validated['phone'],
             'password' => Hash::make($validated['password']),
         ]);
+
+        $user->forceFill([
+            'last_activity_at' => now(),
+        ])->save();
 
         return redirect()->route('login')
             ->with('success', 'Akun berhasil dibuat! Silakan masuk dengan email dan kata sandi Anda.');

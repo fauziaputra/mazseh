@@ -12,7 +12,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
 #[Fillable(['name', 'email', 'password', 'phone', 'city', 'address', 'sim_number'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'reactivation_nonce'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -28,6 +28,9 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'last_activity_at' => 'datetime',
+            'deactivated_at' => 'datetime',
+            'inactivity_warning_sent_at' => 'datetime',
         ];
     }
 
@@ -69,6 +72,66 @@ class User extends Authenticatable
     public function isPelanggan(): bool
     {
         return $this->role === 'pelanggan';
+    }
+
+    /**
+     * Cek apakah akun pengguna sedang dalam status nonaktif.
+     */
+    public function isDeactivated(): bool
+    {
+        return $this->deactivated_at !== null;
+    }
+
+    /**
+     * Cek apakah akun dinonaktifkan otomatis karena tidak aktif.
+     */
+    public function isDeactivatedForInactivity(): bool
+    {
+        return $this->isDeactivated() && $this->deactivation_reason === 'inactivity';
+    }
+
+    /**
+     * Cek apakah akun dinonaktifkan secara manual oleh Admin.
+     */
+    public function isDeactivatedByAdmin(): bool
+    {
+        return $this->isDeactivated() && $this->deactivation_reason === 'admin';
+    }
+
+    /**
+     * Cek apakah pengguna masih memiliki transaksi sewa yang aktif berjalan.
+     */
+    public function hasActiveTransactions(): bool
+    {
+        return $this->transaksi()
+            ->whereIn('status_pesanan', Transaksi::ACTIVE_STATUSES)
+            ->exists();
+    }
+
+    /**
+     * Label status akun yang ramah pengguna untuk panel admin.
+     */
+    public function getAccountStatusLabelAttribute(): string
+    {
+        if (! $this->isDeactivated()) {
+            return 'Aktif';
+        }
+
+        return $this->deactivation_reason === 'admin'
+            ? 'Nonaktif (Admin)'
+            : 'Nonaktif (Inaktif)';
+    }
+
+    /**
+     * Kelas warna badge status akun untuk panel admin.
+     */
+    public function getAccountStatusBadgeClassAttribute(): string
+    {
+        if (! $this->isDeactivated()) {
+            return 'green';
+        }
+
+        return $this->deactivation_reason === 'admin' ? 'red' : 'amber';
     }
 
     /**

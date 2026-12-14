@@ -8,7 +8,9 @@ use App\Http\Requests\Admin\UpdateUserRequest;
 use App\Models\DocumentPelanggan;
 use App\Models\User;
 use App\Notifications\DocumentVerificationStatusNotification;
+use App\Services\AccountLifecycleService;
 use App\Services\ActivityLogService;
+use App\Services\DocumentRetentionService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,22 +31,27 @@ class UserController extends Controller
         'admin' => 'Admin',
     ];
 
-    public function __construct(public ActivityLogService $activityLog) {}
+    public function __construct(
+        public ActivityLogService $activityLog,
+        public AccountLifecycleService $accountLifecycle,
+    ) {}
 
     /**
-     * Daftar pengguna dengan filter peran, pencarian, dan antrean verifikasi dokumen.
+     * Daftar pengguna dengan filter peran, pencarian, status nonaktif, dan antrean verifikasi dokumen.
      */
     public function index(Request $request): View
     {
         $requestedRole = (string) ($request->query('role') ?: $request->query('peran', ''));
         $role = array_key_exists($requestedRole, self::ROLES) ? $requestedRole : null;
         $onlyPendingDocuments = $request->boolean('dokumen');
+        $onlyInactive = $request->query('status') === 'nonaktif';
         $search = trim((string) $request->query('q', ''));
 
         $users = User::with('dokumenPelanggan')
             ->withCount('transaksi')
             ->when($role, fn (Builder $query, string $role) => $query->where('role', $role))
             ->when($onlyPendingDocuments, fn (Builder $query) => $query->whereHas('dokumenPelanggan', fn (Builder $doc) => $doc->where('status_verifikasi', 'menunggu_validasi')))
+            ->when($onlyInactive, fn (Builder $query) => $query->whereNotNull('deactivated_at'))
             ->when($search !== '', fn (Builder $query) => $query->where(function (Builder $inner) use ($search): void {
                 $inner->where('name', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%")
@@ -59,8 +66,10 @@ class UserController extends Controller
             'role' => $role,
             'search' => $search,
             'onlyPendingDocuments' => $onlyPendingDocuments,
+            'onlyInactive' => $onlyInactive,
             'roles' => self::ROLES,
             'pendingDocumentCount' => DocumentPelanggan::where('status_verifikasi', 'menunggu_validasi')->count(),
+            'inactiveUserCount' => User::whereNotNull('deactivated_at')->count(),
         ]);
     }
 
@@ -89,8 +98,10 @@ class UserController extends Controller
             'address' => $validated['address'] ?? null,
             'sim_number' => $validated['sim_number'] ?? null,
         ]);
-        $user->role = $validated['role'];
-        $user->save();
+        $user->forceFill([
+            'role' => $validated['role'],
+            'last_activity_at' => now(),
+        ])->save();
 
         $this->activityLog->log(
             'users',
@@ -233,5 +244,53 @@ class UserController extends Controller
         }
 
         return back()->with('success', 'Dokumen '.$document->user->name.' '.($status === 'disetujui' ? 'disetujui.' : 'ditolak.'));
+    }
+
+    /**
+     * Aktifkan atau nonaktifkan akun pengguna secara manual oleh Admin.
+     */
+    public function toggleStatus(Request $request, int $id): RedirectResponse
+    {
+        $targetUser = User::findOrFail($id);
+
+        /** @var User $admin */
+        $admin = $request->user();
+
+        if ($targetUser->is($admin)) {
+            return back()->with('error', 'Anda tidak dapat menonaktifkan akun Anda sendiri.');
+        }
+
+        if ($targetUser->isDeactivated()) {
+            $this->accountLifecycle->reactivateByAdmin($targetUser, $admin);
+
+            return back()->with('success', "Akun {$targetUser->name} berhasil diaktifkan kembali.");
+        }
+
+        $this->accountLifecycle->deactivateAccount($targetUser, AccountLifecycleService::REASON_ADMIN, $admin->id);
+
+        return back()->with('success', "Akun {$targetUser->name} berhasil dinonaktifkan.");
+    }
+
+    /**
+     * Jalankan pembersihan otomatis (retensi dokumen KTP/SIM & siklus inaktivitas akun) dari Panel Admin.
+     */
+    public function runMaintenance(Request $request): RedirectResponse
+    {
+        $actorId = $request->user()?->id;
+        $accountSummary = $this->accountLifecycle->processInactiveCustomers($actorId);
+
+        if (class_exists(DocumentRetentionService::class)) {
+            $docSummary = app(DocumentRetentionService::class)->purgeExpiredDocuments($actorId);
+
+            return back()->with(
+                'success',
+                "Pembersihan otomatis selesai: {$docSummary['purged']} dokumen KTP/SIM dihapus, {$accountSummary['warned']} email peringatan H-7 terkirim, {$accountSummary['deactivated']} akun pelanggan dinonaktifkan."
+            );
+        }
+
+        return back()->with(
+            'success',
+            "Pembersihan otomatis selesai: {$accountSummary['warned']} email peringatan H-7 terkirim, {$accountSummary['deactivated']} akun pelanggan dinonaktifkan."
+        );
     }
 }

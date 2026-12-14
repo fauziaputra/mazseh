@@ -35,7 +35,10 @@ class DatabaseSeeder extends Seeder
                 'address' => 'Kantor Pusat MAZSEH, Klaten',
             ]
         );
-        $admin->forceFill(['role' => 'admin'])->save();
+        $admin->forceFill([
+            'role' => 'admin',
+            'last_activity_at' => $admin->last_activity_at ?? now(),
+        ])->save();
 
         $kasir = User::updateOrCreate(
             ['email' => 'kasir@mazseh.demo'],
@@ -47,7 +50,10 @@ class DatabaseSeeder extends Seeder
                 'address' => 'Pool MAZSEH Cabang Pemuda, Klaten',
             ]
         );
-        $kasir->forceFill(['role' => 'kasir'])->save();
+        $kasir->forceFill([
+            'role' => 'kasir',
+            'last_activity_at' => $kasir->last_activity_at ?? now(),
+        ])->save();
 
         $pelanggan = User::updateOrCreate(
             ['email' => 'pelanggan@mazseh.demo'],
@@ -60,7 +66,10 @@ class DatabaseSeeder extends Seeder
                 'sim_number' => 'SIM-A-33740123456',
             ]
         );
-        $pelanggan->forceFill(['role' => 'pelanggan'])->save();
+        $pelanggan->forceFill([
+            'role' => 'pelanggan',
+            'last_activity_at' => $pelanggan->last_activity_at ?? now(),
+        ])->save();
 
         // Akun cadangan agar login budi / email umum tetap bekerja
         $budi = User::updateOrCreate(
@@ -73,7 +82,10 @@ class DatabaseSeeder extends Seeder
                 'address' => 'Jl. Merbabu No. 12, Klaten',
             ]
         );
-        $budi->forceFill(['role' => 'pelanggan'])->save();
+        $budi->forceFill([
+            'role' => 'pelanggan',
+            'last_activity_at' => $budi->last_activity_at ?? now(),
+        ])->save();
 
         // 2. Kategori Kendaraan
         $kategoriMap = [];
