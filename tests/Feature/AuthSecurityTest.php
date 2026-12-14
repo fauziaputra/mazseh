@@ -2,12 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Mail\TwoFactorEmailOtpMail;
 use App\Models\User;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class AuthSecurityTest extends TestCase
@@ -44,10 +47,7 @@ class AuthSecurityTest extends TestCase
         $this->startSession();
         $oldSessionId = session()->getId();
 
-        $response = $this->post('/login', [
-            'email' => 'valid_user@mazseh.test',
-            'password' => 'Rahasia123',
-        ]);
+        $response = $this->completePelangganEmailOtpLogin('valid_user@mazseh.test', 'Rahasia123');
 
         $this->assertAuthenticatedAs($user);
         $response->assertRedirect(route('home'));
@@ -211,10 +211,7 @@ class AuthSecurityTest extends TestCase
             ])->assertSessionHasErrors('email');
         }
 
-        $loginResponse = $this->post('/login', [
-            'email' => '  NORM_USER@MAZSEH.TEST  ',
-            'password' => 'Rahasia123',
-        ]);
+        $loginResponse = $this->completePelangganEmailOtpLogin('  NORM_USER@MAZSEH.TEST  ', 'Rahasia123');
 
         $this->assertAuthenticatedAs($user);
         $loginResponse->assertRedirect(route('home'));
@@ -248,10 +245,7 @@ class AuthSecurityTest extends TestCase
             'phone' => '081234567897',
         ]);
 
-        $responseWithoutRemember = $this->post('/login', [
-            'email' => 'remember_test@mazseh.test',
-            'password' => 'Rahasia123',
-        ]);
+        $responseWithoutRemember = $this->completePelangganEmailOtpLogin('remember_test@mazseh.test', 'Rahasia123');
 
         $this->assertAuthenticatedAs($user);
         $responseWithoutRemember->assertCookieMissing(Auth::getRecallerName());
@@ -260,11 +254,7 @@ class AuthSecurityTest extends TestCase
         $this->post('/logout');
         $this->assertGuest();
 
-        $responseWithRemember = $this->post('/login', [
-            'email' => 'remember_test@mazseh.test',
-            'password' => 'Rahasia123',
-            'remember' => '1',
-        ]);
+        $responseWithRemember = $this->completePelangganEmailOtpLogin('remember_test@mazseh.test', 'Rahasia123', true);
 
         $this->assertAuthenticatedAs($user);
         $responseWithRemember->assertCookie(Auth::getRecallerName());
@@ -358,10 +348,7 @@ class AuthSecurityTest extends TestCase
         Hash::forgetDrivers();
         $this->assertTrue(Hash::needsRehash($oldHash));
 
-        $response = $this->post('/login', [
-            'email' => 'rehash_user@mazseh.test',
-            'password' => 'Rahasia123',
-        ]);
+        $response = $this->completePelangganEmailOtpLogin('rehash_user@mazseh.test', 'Rahasia123');
 
         $this->assertAuthenticatedAs($user);
         $response->assertRedirect(route('home'));
@@ -444,5 +431,35 @@ class AuthSecurityTest extends TestCase
         $this->post('/forgot-password', [
             'email' => 'lupa@mazseh.test',
         ])->assertStatus(429);
+    }
+
+    /**
+     * Selesaikan alur login wajib 2FA OTP Email untuk akun pelanggan.
+     */
+    private function completePelangganEmailOtpLogin(string $email, string $password, bool $remember = false): TestResponse
+    {
+        Mail::fake();
+        $capturedOtp = null;
+
+        $payload = ['email' => $email, 'password' => $password];
+        if ($remember) {
+            $payload['remember'] = '1';
+        }
+
+        $loginResponse = $this->post('/login', $payload);
+        $loginResponse->assertRedirect(route('two-factor.challenge'));
+        $this->assertGuest();
+
+        Mail::assertSent(TwoFactorEmailOtpMail::class, function (TwoFactorEmailOtpMail $mail) use (&$capturedOtp): bool {
+            $capturedOtp = $mail->otpCode;
+
+            return true;
+        });
+
+        $this->assertNotNull($capturedOtp);
+
+        return $this->post(route('two-factor.challenge.verify'), [
+            'code' => $capturedOtp,
+        ]);
     }
 }

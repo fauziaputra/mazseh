@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Mail\AccountDeactivatedMail;
 use App\Mail\AccountInactivityWarningMail;
 use App\Mail\AccountReactivationMail;
+use App\Mail\TwoFactorEmailOtpMail;
 use App\Models\KatalogMobil;
 use App\Models\KategoriMobil;
 use App\Models\LogActivity;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class AccountInactivityLifecycleTest extends TestCase
@@ -75,10 +77,8 @@ class AccountInactivityLifecycleTest extends TestCase
             'inactivity_warning_sent_at' => now()->subDays(2),
         ])->save();
 
-        $this->post(route('login.post'), [
-            'email' => $registerEmail,
-            'password' => 'Rahasia123',
-        ])->assertRedirect(route('home'));
+        $this->completePelangganEmailOtpLogin($registerEmail, 'Rahasia123')
+            ->assertRedirect(route('home'));
 
         $registered->refresh();
         $this->assertTrue($registered->last_activity_at->greaterThan(now()->subMinute()));
@@ -366,11 +366,9 @@ class AccountInactivityLifecycleTest extends TestCase
             'reactivation_nonce' => null,
         ])->save();
 
-        // 8. Login ulang setelah akun aktif berhasil
-        $this->post(route('login.post'), [
-            'email' => $email,
-            'password' => 'Rahasia123',
-        ])->assertRedirect(route('home'));
+        // 8. Login ulang setelah akun aktif berhasil (melalui OTP Email 2FA)
+        $this->completePelangganEmailOtpLogin($email, 'Rahasia123')
+            ->assertRedirect(route('home'));
 
         $this->assertAuthenticatedAs($pelanggan);
     }
@@ -436,10 +434,8 @@ class AccountInactivityLifecycleTest extends TestCase
 
         $this->post('/logout');
 
-        $this->post(route('login.post'), [
-            'email' => $pelanggan->email,
-            'password' => 'Rahasia123',
-        ])->assertRedirect(route('home'));
+        $this->completePelangganEmailOtpLogin($pelanggan->email, 'Rahasia123')
+            ->assertRedirect(route('home'));
 
         $this->assertAuthenticatedAs($pelanggan);
     }
@@ -504,6 +500,34 @@ class AccountInactivityLifecycleTest extends TestCase
             'harga_sewa' => 300000,
             'status_ketersediaan' => 'tersedia',
             'versi' => 1,
+        ]);
+    }
+
+    /**
+     * Selesaikan alur login wajib 2FA OTP Email untuk akun pelanggan.
+     */
+    private function completePelangganEmailOtpLogin(string $email, string $password): TestResponse
+    {
+        Mail::fake();
+        $capturedOtp = null;
+
+        $this->post(route('login.post'), [
+            'email' => $email,
+            'password' => $password,
+        ])->assertRedirect(route('two-factor.challenge'));
+
+        $this->assertGuest();
+
+        Mail::assertSent(TwoFactorEmailOtpMail::class, function (TwoFactorEmailOtpMail $mail) use (&$capturedOtp): bool {
+            $capturedOtp = $mail->otpCode;
+
+            return true;
+        });
+
+        $this->assertNotNull($capturedOtp);
+
+        return $this->post(route('two-factor.challenge.verify'), [
+            'code' => $capturedOtp,
         ]);
     }
 }

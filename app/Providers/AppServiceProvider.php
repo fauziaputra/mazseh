@@ -60,6 +60,20 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(1)->by('reactivation|'.$pendingId.'|'.$request->ip());
         });
 
+        // Batasi percobaan verifikasi kode 2FA (TOTP / OTP Email) maksimal 10 kali per menit per user/IP
+        RateLimiter::for('two-factor-verify', function (Request $request): Limit {
+            $pendingId = (string) $request->session()->get('two_factor.user_id', 'guest');
+
+            return Limit::perMinute(10)->by('2fa-verify|'.$pendingId.'|'.$request->ip());
+        });
+
+        // Batasi permintaan kirim ulang OTP Email 2FA maksimal 1 kali per menit per user/IP
+        RateLimiter::for('two-factor-resend', function (Request $request): Limit {
+            $pendingId = (string) $request->session()->get('two_factor.user_id', 'guest');
+
+            return Limit::perMinute(1)->by('2fa-resend|'.$pendingId.'|'.$request->ip());
+        });
+
         // Bagikan ringkasan notifikasi in-app & peringatan dokumen khusus pelanggan ke header dan layout
         View::composer(['components.header', 'components.layouts.app'], function (BladeView $view): void {
             /** @var User|null $user */

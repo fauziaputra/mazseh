@@ -6,7 +6,9 @@ use App\Models\KatalogMobil;
 use App\Models\KategoriMobil;
 use App\Models\Pemeliharaan;
 use App\Models\User;
+use App\Services\TwoFactorService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PragmaRX\Google2FA\Google2FA;
 use Tests\TestCase;
 
 class AdminFlowTest extends TestCase
@@ -33,13 +35,35 @@ class AdminFlowTest extends TestCase
     }
 
     /**
-     * Memastikan login mengarahkan admin ke dashboard admin dan kasir ke dashboard kasir.
+     * Memastikan login (dengan 2FA TOTP) mengarahkan admin ke dashboard admin dan kasir ke dashboard kasir.
      */
     public function test_login_mengarahkan_admin_dan_kasir_ke_dashboard_masing_masing(): void
     {
+        $twoFactor = app(TwoFactorService::class);
+        $google2fa = new Google2FA;
+
+        $admin = User::where('email', 'admin@mazseh.demo')->firstOrFail();
+        $adminSecret = $twoFactor->generateTotpSecret();
+        $admin->forceFill([
+            'two_factor_secret' => $adminSecret,
+            'two_factor_confirmed_at' => now(),
+        ])->save();
+
+        $kasir = User::where('email', 'kasir@mazseh.demo')->firstOrFail();
+        $kasirSecret = $twoFactor->generateTotpSecret();
+        $kasir->forceFill([
+            'two_factor_secret' => $kasirSecret,
+            'two_factor_confirmed_at' => now(),
+        ])->save();
+
         $this->post(route('login.post'), [
             'email' => 'admin@mazseh.demo',
             'password' => 'mazseh123',
+        ])->assertRedirect(route('two-factor.challenge'));
+        $this->assertGuest();
+
+        $this->post(route('two-factor.challenge.verify'), [
+            'code' => $google2fa->getCurrentOtp($adminSecret),
         ])->assertRedirect(route('admin.dashboard'));
 
         $this->post(route('logout'))->assertRedirect(route('home'));
@@ -47,6 +71,11 @@ class AdminFlowTest extends TestCase
         $this->post(route('login.post'), [
             'email' => 'kasir@mazseh.demo',
             'password' => 'mazseh123',
+        ])->assertRedirect(route('two-factor.challenge'));
+        $this->assertGuest();
+
+        $this->post(route('two-factor.challenge.verify'), [
+            'code' => $google2fa->getCurrentOtp($kasirSecret),
         ])->assertRedirect(route('kasir.dashboard'));
     }
 

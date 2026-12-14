@@ -27,6 +27,7 @@ use App\Http\Controllers\PageController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SecureFileController;
 use App\Http\Controllers\StaffSettingsController;
+use App\Http\Controllers\TwoFactorController;
 use Illuminate\Support\Facades\Route;
 
 // Public Pages
@@ -62,6 +63,18 @@ Route::middleware('guest')->group(function () {
         ->name('forgot-password.post');
     Route::get('/akun-nonaktif', [AccountReactivationController::class, 'showNotice'])->name('account.inactive');
     Route::post('/akun-nonaktif/kirim-ulang', [AccountReactivationController::class, 'resend'])->name('account.reactivate.resend');
+
+    // Alur 2FA pra-sesi (wajib lolos sebelum Auth::login dijalankan)
+    Route::get('/2fa/verifikasi', [TwoFactorController::class, 'showChallenge'])->name('two-factor.challenge');
+    Route::post('/2fa/verifikasi', [TwoFactorController::class, 'verifyChallenge'])
+        ->middleware('throttle:two-factor-verify')
+        ->name('two-factor.challenge.verify');
+    Route::post('/2fa/kirim-ulang', [TwoFactorController::class, 'resendEmailOtp'])->name('two-factor.resend');
+    Route::get('/2fa/setup', [TwoFactorController::class, 'showSetup'])->name('two-factor.setup');
+    Route::post('/2fa/setup', [TwoFactorController::class, 'confirmSetup'])
+        ->middleware('throttle:two-factor-verify')
+        ->name('two-factor.setup.confirm');
+    Route::post('/2fa/batal', [TwoFactorController::class, 'cancel'])->name('two-factor.cancel');
 });
 
 // Tautan aktivasi kembali akun nonaktif (di luar middleware guest agar tetap bisa diklik dari tab mana pun tanpa auto-login)
@@ -105,12 +118,20 @@ Route::middleware('auth')->group(function () {
         ->whereNumber('paymentId')->name('files.payment');
 });
 
+// Halaman tampilan 8 kode pemulihan 2FA sekali lihat setelah aktivasi TOTP staf
+Route::middleware(['auth', 'role:kasir,admin'])
+    ->get('/2fa/recovery-codes', [TwoFactorController::class, 'showRecoveryCodes'])
+    ->name('two-factor.recovery-codes');
+
 // Pengaturan akun staf (kasir & admin)
 Route::middleware(['auth', 'role:kasir,admin'])->prefix('pengaturan')->name('staff.settings.')->group(function () {
     Route::get('/', [StaffSettingsController::class, 'edit'])->name('edit');
     Route::put('/profil', [StaffSettingsController::class, 'updateProfile'])->name('profile');
     Route::put('/kata-sandi', [StaffSettingsController::class, 'updatePassword'])->middleware('throttle:6,1')->name('password');
     Route::delete('/sesi-lain', [StaffSettingsController::class, 'logoutOtherSessions'])->middleware('throttle:6,1')->name('sessions');
+    Route::post('/2fa/recovery-codes', [StaffSettingsController::class, 'regenerateRecoveryCodes'])->middleware('throttle:6,1')->name('two-factor.recovery-codes');
+    Route::post('/2fa/rotasi/mulai', [StaffSettingsController::class, 'startTotpRotation'])->middleware('throttle:6,1')->name('two-factor.rotate.start');
+    Route::post('/2fa/rotasi/konfirmasi', [StaffSettingsController::class, 'confirmTotpRotation'])->middleware('throttle:6,1')->name('two-factor.rotate.confirm');
 });
 
 // Admin Panel (khusus role admin)
@@ -148,6 +169,7 @@ Route::middleware(['auth', 'role:admin'])
         Route::get('/users/{id}/edit', [AdminUserController::class, 'edit'])->whereNumber('id')->name('users.edit');
         Route::put('/users/{id}', [AdminUserController::class, 'update'])->whereNumber('id')->name('users.update');
         Route::patch('/users/{id}/status', [AdminUserController::class, 'toggleStatus'])->whereNumber('id')->name('users.toggle-status');
+        Route::post('/users/{id}/reset-2fa', [AdminUserController::class, 'resetTwoFactor'])->whereNumber('id')->name('users.reset-2fa');
         Route::delete('/users/{id}', [AdminUserController::class, 'destroy'])->whereNumber('id')->name('users.destroy');
         Route::post('/maintenance/run', [AdminUserController::class, 'runMaintenance'])->name('maintenance.run');
 

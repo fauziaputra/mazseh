@@ -11,6 +11,7 @@ use App\Notifications\DocumentVerificationStatusNotification;
 use App\Services\AccountLifecycleService;
 use App\Services\ActivityLogService;
 use App\Services\DocumentRetentionService;
+use App\Services\TwoFactorService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,6 +35,7 @@ class UserController extends Controller
     public function __construct(
         public ActivityLogService $activityLog,
         public AccountLifecycleService $accountLifecycle,
+        public TwoFactorService $twoFactor,
     ) {}
 
     /**
@@ -269,6 +271,29 @@ class UserController extends Controller
         $this->accountLifecycle->deactivateAccount($targetUser, AccountLifecycleService::REASON_ADMIN, $admin->id);
 
         return back()->with('success', "Akun {$targetUser->name} berhasil dinonaktifkan.");
+    }
+
+    /**
+     * Reset konfigurasi 2FA TOTP milik staf lain dan keluarkan seluruh sesi aktifnya.
+     */
+    public function resetTwoFactor(Request $request, int $id): RedirectResponse
+    {
+        $targetUser = User::findOrFail($id);
+
+        /** @var User $admin */
+        $admin = $request->user();
+
+        if ($targetUser->is($admin)) {
+            return back()->with('error', 'Anda tidak dapat mereset 2FA akun Anda sendiri dari sini; gunakan halaman Pengaturan.');
+        }
+
+        if (! $targetUser->usesTotpTwoFactor()) {
+            return back()->with('error', 'Reset TOTP hanya berlaku untuk akun Admin dan Kasir.');
+        }
+
+        $this->twoFactor->resetTotp($targetUser, $admin->id, 'Admin '.$admin->email);
+
+        return back()->with('success', "2FA TOTP milik {$targetUser->name} telah direset. Staf akan diminta setup ulang Authenticator pada login berikutnya.");
     }
 
     /**
