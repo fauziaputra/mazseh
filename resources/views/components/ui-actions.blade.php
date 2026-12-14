@@ -15,5 +15,25 @@
         const question = event.target.dataset.confirm;
         if (question && !window.confirm(question)) event.preventDefault();
     });
+
+    // Progressive fallback ringan untuk browser lama yang belum mendukung Popover API
+    if (!Object.hasOwn(HTMLElement.prototype, 'popover')) {
+        document.addEventListener('click', event => {
+            const trigger = event.target.closest('[popovertarget]');
+            if (trigger) {
+                const panel = document.getElementById(trigger.getAttribute('popovertarget'));
+                if (panel) panel.classList.toggle(':popover-open');
+                return;
+            }
+            if (!event.target.closest('[popover]')) {
+                document.querySelectorAll('[popover].\\:popover-open').forEach(el => el.classList.remove(':popover-open'));
+            }
+        });
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape') {
+                document.querySelectorAll('[popover].\\:popover-open').forEach(el => el.classList.remove(':popover-open'));
+            }
+        });
+    }
 })();
 </script>

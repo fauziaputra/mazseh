@@ -2,11 +2,17 @@
 
 namespace App\Providers;
 
+use App\Models\DocumentPelanggan;
+use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\View\View as BladeView;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -45,6 +51,42 @@ class AppServiceProvider extends ServiceProvider
         // Batasi pengiriman pesan AI Chatbot maksimal 15 kali per menit per IP
         RateLimiter::for('ai-chat', function (Request $request): Limit {
             return Limit::perMinute(15)->by((string) $request->ip());
+        });
+
+        // Bagikan ringkasan notifikasi in-app & peringatan dokumen khusus pelanggan ke header dan layout
+        View::composer(['components.header', 'components.layouts.app'], function (BladeView $view): void {
+            /** @var User|null $user */
+            $user = Auth::user();
+
+            if (! $user || ! $user->isPelanggan()) {
+                $view->with([
+                    'customerDocumentAlert' => null,
+                    'unreadNotificationCount' => 0,
+                    'recentNotifications' => collect(),
+                ]);
+
+                return;
+            }
+
+            $request = request();
+
+            if (! $request->attributes->has('mazseh_customer_notifications')) {
+                /** @var DocumentPelanggan|null $doc */
+                $doc = $user->dokumenPelanggan()->first();
+
+                /** @var array{customerDocumentAlert: DocumentPelanggan|null, unreadNotificationCount: int, recentNotifications: Collection<int, mixed>} $payload */
+                $payload = [
+                    'customerDocumentAlert' => $doc && $doc->needsCustomerReupload() ? $doc : null,
+                    'unreadNotificationCount' => $user->unreadNotifications()->count(),
+                    'recentNotifications' => $user->notifications()->latest()->limit(6)->get(),
+                ];
+
+                $request->attributes->set('mazseh_customer_notifications', $payload);
+            }
+
+            /** @var array{customerDocumentAlert: DocumentPelanggan|null, unreadNotificationCount: int, recentNotifications: Collection<int, mixed>} $cached */
+            $cached = $request->attributes->get('mazseh_customer_notifications');
+            $view->with($cached);
         });
     }
 }

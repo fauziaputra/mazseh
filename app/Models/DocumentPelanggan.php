@@ -71,6 +71,15 @@ class DocumentPelanggan extends Model
     }
 
     /**
+     * Periksa apakah pelanggan perlu segera mengunggah ulang KTP/SIM (ditolak atau diminta upload ulang staf).
+     */
+    public function needsCustomerReupload(): bool
+    {
+        return $this->status_verifikasi === 'ditolak'
+            || ($this->status_verifikasi === 'belum_upload' && filled($this->catatan_verifikasi));
+    }
+
+    /**
      * Label status verifikasi yang mudah dibaca.
      */
     public function getStatusLabelAttribute(): string

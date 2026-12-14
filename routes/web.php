@@ -20,6 +20,7 @@ use App\Http\Controllers\Kasir\PaymentController as KasirPaymentController;
 use App\Http\Controllers\Kasir\PembayaranController as KasirPembayaranController;
 use App\Http\Controllers\Kasir\RefundController as KasirRefundController;
 use App\Http\Controllers\Kasir\TransaksiController as KasirTransaksiController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\ProfileController;
@@ -82,6 +83,11 @@ Route::middleware('auth')->group(function () {
         // Customer Profile & Document Verification
         Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
         Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+
+        // Customer In-App Notifications
+        Route::get('/notifikasi', [NotificationController::class, 'index'])->name('notifications.index');
+        Route::post('/notifikasi/baca-semua', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
+        Route::post('/notifikasi/{id}/baca', [NotificationController::class, 'markAsRead'])->name('notifications.read');
     });
 
     // Berkas pribadi (KTP/SIM & bukti bayar) hanya untuk pemilik atau staf

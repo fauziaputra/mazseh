@@ -50,7 +50,7 @@
                     <hr class="rule">
 
                     <!-- Document Verification Section -->
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+                    <div id="dokumen-identitas" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; scroll-margin-top:96px;">
                         <div>
                             <h2 style="font-size:20px;">Dokumen Identitas (KTP &amp; SIM)</h2>
                             <p class="small muted">Dokumen terverifikasi mempercepat proses pengambilan mobil saat sewa.</p>
@@ -73,6 +73,11 @@
                         <div class="notice success" style="margin-bottom:16px;" role="status">
                             <x-icon name="check" />
                             <span>Identitas Anda sudah <strong>Terverifikasi &amp; Disetujui</strong> dan foto KTP/SIM telah dihapus otomatis demi privasi. Anda tidak perlu mengunggah ulang.</span>
+                        </div>
+                    @elseif($document?->status_verifikasi === 'ditolak')
+                        <div class="notice error" style="margin-bottom:16px;" role="alert">
+                            <x-icon name="info" />
+                            <span><strong>Dokumen Ditolak:</strong> {{ $document->catatan_verifikasi ?: 'Silakan unggah ulang foto KTP & SIM yang jelas dan valid.' }}</span>
                         </div>
                     @elseif($document?->status_verifikasi === 'belum_upload' && filled($document->catatan_verifikasi))
                         <div class="notice warning" style="margin-bottom:16px;" role="alert">

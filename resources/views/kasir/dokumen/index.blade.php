@@ -25,6 +25,19 @@
         </div>
     @endif
 
+    @if($waReminder = session('reupload_whatsapp'))
+        <div class="notice" style="margin-bottom:16px; align-items:center; justify-content:space-between; flex-wrap:wrap;" role="status">
+            <div class="inline-actions" style="gap:10px;">
+                <x-icon name="bell" />
+                <span>Notifikasi in-app sudah dikirim ke <strong>{{ $waReminder['name'] }}</strong>. Perlu follow-up cepat bila pelanggan sedang offline?</span>
+            </div>
+            <a href="{{ $waReminder['url'] }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-small">
+                <x-icon name="phone" />
+                <span>Kirim Pengingat via WhatsApp</span>
+            </a>
+        </div>
+    @endif
+
     <nav class="category-tabs" aria-label="Filter status dokumen">
         @foreach($statusOptions as $key => $label)
             <a href="{{ route('kasir.dokumen.index', array_filter(['status' => $key, 'q' => $search])) }}"

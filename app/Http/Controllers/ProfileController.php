@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\DocumentPelanggan;
 use App\Models\User;
+use App\Notifications\DocumentReuploadRequestedNotification;
+use App\Notifications\DocumentVerificationStatusNotification;
 use App\Services\DocumentSecurityService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -69,10 +71,18 @@ class ProfileController extends Controller
             }
 
             $doc->status_verifikasi = 'menunggu_validasi';
+            $doc->catatan_verifikasi = null;
             $doc->files_purged_at = null;
             $doc->verified_at = null;
             $doc->verified_by = null;
             $doc->save();
+
+            $user->unreadNotifications()
+                ->whereIn('type', [
+                    DocumentReuploadRequestedNotification::class,
+                    DocumentVerificationStatusNotification::class,
+                ])
+                ->update(['read_at' => now()]);
         }
 
         return back()->with('success', 'Data profil Anda berhasil diperbarui.');
