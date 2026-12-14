@@ -13,7 +13,7 @@
     const HOVER_DELAY = 60;
     const MAX_SNAPSHOTS = 30;
     const PANEL_PATH = /^\/(admin|kasir|pengaturan)(\/|$)/;
-    const MEMBER_PATH = /^\/(orders|checkout|profile)(\/|$)/;
+    const MEMBER_PATH = /^\/(orders|checkout|profile|notifikasi)(\/|$)/;
     const isGuest = @json(Auth::guest());
     const layoutName = document.body.dataset.layout;
 
@@ -210,6 +210,9 @@
         scrollPositions.set(currentUrl, window.scrollY);
         history[url === currentUrl ? 'replaceState' : 'pushState'](null, '', url);
         document.getElementById('kasir-sidebar-scrim')?.click();
+        try {
+            document.querySelectorAll('[popover]:popover-open').forEach(el => el.hidePopover?.());
+        } catch (_) {}
         visit(url);
     }
 

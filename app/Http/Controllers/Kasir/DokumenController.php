@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Kasir\VerifyDokumenRequest;
 use App\Models\DocumentPelanggan;
 use App\Models\User;
+use App\Notifications\DocumentVerificationStatusNotification;
 use App\Services\ActivityLogService;
 use App\Services\DocumentRetentionService;
 use Illuminate\Database\Eloquent\Builder;
@@ -81,6 +82,13 @@ class DokumenController extends Controller
             $actor->id
         );
 
+        if ($dokumen->user) {
+            $dokumen->user->notify(new DocumentVerificationStatusNotification(
+                $status,
+                $validated['catatan_verifikasi'] ?? null
+            ));
+        }
+
         return back()->with('success', 'Status verifikasi dokumen '.$dokumen->user->name.' berhasil diperbarui.');
     }
 
@@ -107,6 +115,16 @@ class DokumenController extends Controller
 
         $this->documentRetention->requestReupload($dokumen, $actor, $validated['catatan_verifikasi']);
 
-        return back()->with('success', 'Permintaan unggah ulang dokumen untuk '.$dokumen->user->name.' telah dikirim.');
+        $redirect = back()->with('success', 'Permintaan unggah ulang dokumen untuk '.$dokumen->user->name.' telah dikirim.');
+        $whatsappUrl = $this->documentRetention->buildReuploadWhatsappUrl($dokumen, $validated['catatan_verifikasi']);
+
+        if ($whatsappUrl !== null) {
+            $redirect->with('reupload_whatsapp', [
+                'name' => $dokumen->user->name,
+                'url' => $whatsappUrl,
+            ]);
+        }
+
+        return $redirect;
     }
 }

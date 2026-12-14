@@ -27,9 +27,64 @@
 
         <div class="header-actions">
             @auth
-                <a href="{{ Auth::user()->canAccessKasirPanel() ? route('staff.settings.edit') : route('profile.edit') }}" class="btn btn-outline account-button" style="gap:8px;" aria-label="Akun {{ Auth::user()->name }}">
+                @if(Auth::user()->isPelanggan())
+                    <button type="button"
+                            class="icon-btn notif-trigger"
+                            popovertarget="notif-popover"
+                            aria-label="Notifikasi{{ ($unreadNotificationCount ?? 0) > 0 ? ' ('.$unreadNotificationCount.' belum dibaca)' : '' }}"
+                            title="Notifikasi">
+                        <x-icon name="bell" />
+                        @if(($unreadNotificationCount ?? 0) > 0)
+                            <span class="notif-badge" aria-hidden="true">{{ $unreadNotificationCount > 99 ? '99+' : $unreadNotificationCount }}</span>
+                        @endif
+                    </button>
+
+                    <div id="notif-popover" popover="auto" class="notif-popover" aria-label="Notifikasi terbaru">
+                        <div class="notif-head">
+                            <strong>Notifikasi</strong>
+                            @if(($unreadNotificationCount ?? 0) > 0)
+                                <form action="{{ route('notifications.read-all') }}" method="POST">
+                                    @csrf
+                                    <button type="submit" class="notif-read-all">Tandai semua dibaca</button>
+                                </form>
+                            @endif
+                        </div>
+
+                        <div class="notif-list">
+                            @forelse(($recentNotifications ?? collect()) as $notif)
+                                @php($notifData = is_array($notif->data) ? $notif->data : [])
+                                <form action="{{ route('notifications.read', $notif->id) }}" method="POST">
+                                    @csrf
+                                    <input type="hidden" name="open" value="1">
+                                    <button type="submit" class="notif-item {{ $notif->unread() ? 'is-unread' : '' }}">
+                                        <span class="notif-item-dot {{ $notifData['level'] ?? 'info' }}" aria-hidden="true"></span>
+                                        <span class="notif-item-body">
+                                            <strong>{{ $notifData['title'] ?? 'Notifikasi' }}</strong>
+                                            <span>{{ Str::limit((string) ($notifData['message'] ?? ''), 110) }}</span>
+                                            <small>{{ $notif->created_at?->diffForHumans() }}</small>
+                                        </span>
+                                    </button>
+                                </form>
+                            @empty
+                                <div class="notif-empty">
+                                    <x-icon name="bell" />
+                                    <span>Belum ada notifikasi untuk Anda.</span>
+                                </div>
+                            @endforelse
+                        </div>
+
+                        <div class="notif-footer">
+                            <a href="{{ route('notifications.index') }}" class="text-link">Lihat semua notifikasi</a>
+                        </div>
+                    </div>
+                @endif
+
+                <a href="{{ Auth::user()->canAccessKasirPanel() ? route('staff.settings.edit') : route('profile.edit') }}" class="btn btn-outline account-button" style="gap:8px; position:relative;" aria-label="Akun {{ Auth::user()->name }}">
                     <x-icon name="user" />
                     <span>{{ Str::words(Auth::user()->name, 1, '') }}</span>
+                    @if(! empty($customerDocumentAlert))
+                        <span class="notif-dot" aria-hidden="true"></span>
+                    @endif
                 </a>
                 <form action="{{ route('logout') }}" method="POST" style="display:inline;">
                     @csrf

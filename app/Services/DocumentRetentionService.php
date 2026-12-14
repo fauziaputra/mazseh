@@ -6,6 +6,7 @@ use App\Models\DocumentPelanggan;
 use App\Models\Pembayaran;
 use App\Models\Transaksi;
 use App\Models\User;
+use App\Notifications\DocumentReuploadRequestedNotification;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -175,6 +176,37 @@ class DocumentRetentionService
             $actor->id
         );
 
+        if ($document->user) {
+            $document->user->notify(new DocumentReuploadRequestedNotification($trimmedNote, $actor->name));
+        }
+
         return $document->fresh();
+    }
+
+    /**
+     * Bangun tautan WhatsApp (wa.me) siap kirim untuk membantu staf menghubungi pelanggan agar mengunggah ulang dokumen.
+     */
+    public function buildReuploadWhatsappUrl(DocumentPelanggan $document, string $catatan): ?string
+    {
+        $document->loadMissing('user');
+        $rawPhone = preg_replace('/\D+/', '', (string) ($document->user?->phone ?? ''));
+
+        if ($rawPhone === null || $rawPhone === '') {
+            return null;
+        }
+
+        if (str_starts_with($rawPhone, '0')) {
+            $waNumber = '62'.substr($rawPhone, 1);
+        } elseif (str_starts_with($rawPhone, '62')) {
+            $waNumber = $rawPhone;
+        } else {
+            $waNumber = '62'.$rawPhone;
+        }
+
+        $customerName = $document->user?->name ?? 'Pelanggan';
+        $profileUrl = route('profile.edit').'#dokumen-identitas';
+        $text = "Halo {$customerName}, kami dari tim MAZSEH meminta Anda mengunggah ulang foto KTP & SIM. Alasan: ".trim($catatan).". Silakan unggah melalui halaman profil: {$profileUrl}";
+
+        return 'https://wa.me/'.$waNumber.'?text='.rawurlencode($text);
     }
 }

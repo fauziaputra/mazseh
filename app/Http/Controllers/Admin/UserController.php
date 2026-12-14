@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\StoreUserRequest;
 use App\Http\Requests\Admin\UpdateUserRequest;
 use App\Models\DocumentPelanggan;
 use App\Models\User;
+use App\Notifications\DocumentVerificationStatusNotification;
 use App\Services\ActivityLogService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -226,6 +227,10 @@ class UserController extends Controller
             "Dokumen KTP/SIM {$document->user->email} {$status}.",
             $actor->id
         );
+
+        if ($document->user) {
+            $document->user->notify(new DocumentVerificationStatusNotification($status));
+        }
 
         return back()->with('success', 'Dokumen '.$document->user->name.' '.($status === 'disetujui' ? 'disetujui.' : 'ditolak.'));
     }

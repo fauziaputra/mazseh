@@ -17,6 +17,22 @@
     <x-header />
 
     <div data-swap="flash">
+    @if(! empty($customerDocumentAlert) && ! request()->routeIs('profile.edit'))
+        @php($isRejectedDoc = $customerDocumentAlert->status_verifikasi === 'ditolak')
+        <div class="container" style="padding-top:20px;">
+            <div class="notice {{ $isRejectedDoc ? 'error' : 'warning' }} global-doc-banner" role="alert">
+                <x-icon name="bell" />
+                <div class="grow">
+                    <strong>{{ $isRejectedDoc ? 'Dokumen KTP & SIM Ditolak — Perlu Unggah Ulang' : 'Staf Meminta Anda Mengunggah Ulang KTP & SIM' }}</strong>
+                    @if(filled($customerDocumentAlert->catatan_verifikasi))
+                        <p class="small" style="color:inherit; margin-top:2px;">Alasan: {{ $customerDocumentAlert->catatan_verifikasi }}</p>
+                    @endif
+                </div>
+                <a href="{{ route('profile.edit') }}#dokumen-identitas" class="btn btn-dark btn-small" style="flex:none;">Unggah Ulang Sekarang</a>
+            </div>
+        </div>
+    @endif
+
     @if(session('success'))
         <div class="container" style="padding-top:20px;">
             <div class="notice success">
