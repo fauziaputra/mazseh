@@ -15,8 +15,8 @@
         </div>
 
         <ol class="stepper" id="checkout-stepper">
-            <li class="active" id="step-tab-1"><b>1</b><span>Jadwal & Lokasi</span></li>
-            <li id="step-tab-2"><b>2</b><span>Data & Dokumen</span></li>
+            <li class="active" id="step-tab-1" aria-current="step"><b>1</b><span>Jadwal &amp; Lokasi</span></li>
+            <li id="step-tab-2"><b>2</b><span>Data &amp; Dokumen</span></li>
             <li id="step-tab-3"><b>3</b><span>Konfirmasi</span></li>
         </ol>
 
@@ -32,9 +32,14 @@
                 <form id="checkout-form" action="{{ route('checkout.store', $car->slug) }}" method="POST" enctype="multipart/form-data">
                     @csrf
 
+                    <div id="checkout-step-error" class="notice error" role="alert" hidden style="margin-bottom:20px;">
+                        <x-icon name="info" />
+                        <span id="checkout-step-error-text"></span>
+                    </div>
+
                     <!-- STEP 1: JADWAL & LOKASI -->
                     <div id="step-1" class="checkout-step-panel">
-                        <h2 style="font-size:22px; margin-bottom:8px;">1. Jadwal & Lokasi Jemput</h2>
+                        <h2 tabindex="-1" style="font-size:22px; margin-bottom:8px;">1. Jadwal &amp; Lokasi Jemput</h2>
                         <p class="panel-subtitle" style="margin-bottom:20px;">Tentukan waktu sewa, opsi sopir, dan alamat serah-terima unit.</p>
 
                         <div class="form-grid spaced">
@@ -98,7 +103,7 @@
 
                     <!-- STEP 2: DATA PENYEWA & UPLOAD DOKUMEN -->
                     <div id="step-2" class="checkout-step-panel" style="display:none;">
-                        <h2 style="font-size:22px; margin-bottom:8px;">2. Data Penyewa & Dokumen KTP / SIM</h2>
+                        <h2 tabindex="-1" style="font-size:22px; margin-bottom:8px;">2. Data Penyewa &amp; Dokumen KTP / SIM</h2>
                         <p class="panel-subtitle" style="margin-bottom:20px;">Sesuai regulasi rental mobil, penyewa wajib melampirkan identitas KTP dan SIM A yang berlaku.</p>
 
                         <div class="form-grid spaced">
@@ -194,7 +199,7 @@
 
                     <!-- STEP 3: KONFIRMASI PESANAN -->
                     <div id="step-3" class="checkout-step-panel" style="display:none;">
-                        <h2 style="font-size:22px; margin-bottom:8px;">3. Periksa Kembali Pesanan</h2>
+                        <h2 tabindex="-1" style="font-size:22px; margin-bottom:8px;">3. Periksa Kembali Pesanan</h2>
                         <p class="panel-subtitle" style="margin-bottom:20px;">Pastikan data jadwal, penjemputan, dan rincian sewa Anda telah sesuai sebelum mengirim pesanan.</p>
 
                         <div class="spaced">
@@ -233,8 +238,8 @@
                                 <x-icon name="back" />
                                 <span>Kembali</span>
                             </button>
-                            <button type="submit" class="btn btn-primary" style="padding-inline:28px;">
-                                <span>Kirim Pesanan & Lanjut Bayar</span>
+                            <button type="submit" id="btn-submit-checkout" class="btn btn-primary" style="padding-inline:28px;">
+                                <span>Kirim Pesanan &amp; Lanjut Bayar</span>
                                 <x-icon name="arrow" />
                             </button>
                         </div>
@@ -256,13 +261,131 @@
     @push('scripts')
     <script>
         (function () {
-            const step1 = document.getElementById('step-1');
-            const step2 = document.getElementById('step-2');
-            const step3 = document.getElementById('step-3');
+            const form = document.getElementById('checkout-form');
+            const submitBtn = document.getElementById('btn-submit-checkout');
+            const errorBox = document.getElementById('checkout-step-error');
+            const errorText = document.getElementById('checkout-step-error-text');
 
-            const tab1 = document.getElementById('step-tab-1');
-            const tab2 = document.getElementById('step-tab-2');
-            const tab3 = document.getElementById('step-tab-3');
+            const steps = [
+                { num: 1, panel: document.getElementById('step-1'), tab: document.getElementById('step-tab-1') },
+                { num: 2, panel: document.getElementById('step-2'), tab: document.getElementById('step-tab-2') },
+                { num: 3, panel: document.getElementById('step-3'), tab: document.getElementById('step-tab-3') },
+            ];
+
+            function hideStepError() {
+                if (errorBox) {
+                    errorBox.hidden = true;
+                }
+            }
+
+            function showStepError(message) {
+                if (errorBox && errorText) {
+                    errorText.textContent = message;
+                    errorBox.hidden = false;
+                }
+            }
+
+            function showStep(stepNumber, moveFocus) {
+                steps.forEach(function (step) {
+                    const isActive = step.num === stepNumber;
+                    step.panel.style.display = isActive ? 'block' : 'none';
+                    step.tab.classList.toggle('active', isActive);
+                    if (isActive) {
+                        step.tab.setAttribute('aria-current', 'step');
+                        if (moveFocus) {
+                            const heading = step.panel.querySelector('h2');
+                            if (heading) heading.focus({ preventScroll: true });
+                        }
+                    } else {
+                        step.tab.removeAttribute('aria-current');
+                    }
+                });
+                window.scrollTo({ top: 120, behavior: 'smooth' });
+            }
+
+            function getFieldLabel(field) {
+                const label = field.id ? form.querySelector('label[for="' + CSS.escape(field.id) + '"]') : null;
+                return label ? label.textContent.replace('*', '').trim() : (field.name || 'isian wajib');
+            }
+
+            function validatePanel(panel) {
+                hideStepError();
+                const fields = panel.querySelectorAll('input, select, textarea');
+                for (const field of fields) {
+                    if (!field.checkValidity()) {
+                        field.setAttribute('aria-invalid', 'true');
+                        const label = getFieldLabel(field);
+                        const hint = field.type === 'file'
+                            ? 'Mohon unggah berkas "' + label + '" terlebih dahulu sebelum melanjutkan.'
+                            : 'Mohon lengkapi "' + label + '" dengan benar sebelum melanjutkan.';
+                        showStepError(hint);
+                        field.focus();
+                        field.reportValidity();
+                        return false;
+                    }
+                    field.removeAttribute('aria-invalid');
+                }
+                return true;
+            }
+
+            form.addEventListener('input', function (event) {
+                const target = event.target;
+                if (target instanceof HTMLElement && target.hasAttribute('aria-invalid') && typeof target.checkValidity === 'function' && target.checkValidity()) {
+                    target.removeAttribute('aria-invalid');
+                    hideStepError();
+                }
+            });
+            form.addEventListener('change', function (event) {
+                const target = event.target;
+                if (target instanceof HTMLElement && target.hasAttribute('aria-invalid') && typeof target.checkValidity === 'function' && target.checkValidity()) {
+                    target.removeAttribute('aria-invalid');
+                    hideStepError();
+                }
+            });
+
+            // Jika submit terhambat field tidak valid di langkah yang sedang tersembunyi, buka langkah tsb dan fokuskan field-nya
+            let handlingHiddenInvalid = false;
+            form.addEventListener('invalid', function (event) {
+                if (handlingHiddenInvalid) {
+                    event.preventDefault();
+                    return;
+                }
+                const field = event.target;
+                if (!(field instanceof HTMLElement)) return;
+                const ownerStep = steps.find(function (step) {
+                    return step.panel.contains(field);
+                });
+                if (ownerStep && ownerStep.panel.style.display === 'none') {
+                    handlingHiddenInvalid = true;
+                    event.preventDefault();
+                    showStep(ownerStep.num, false);
+                    requestAnimationFrame(function () {
+                        validatePanel(ownerStep.panel);
+                        handlingHiddenInvalid = false;
+                    });
+                }
+            }, true);
+
+            form.addEventListener('submit', function (event) {
+                for (const step of steps) {
+                    const invalidField = step.panel.querySelector(':invalid');
+                    if (invalidField) {
+                        event.preventDefault();
+                        showStep(step.num, false);
+                        validatePanel(step.panel);
+                        return;
+                    }
+                }
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                }
+            });
+
+            window.addEventListener('pageshow', function () {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                }
+            });
 
             // GPS picker
             const btnGps = document.getElementById('btn-get-gps');
@@ -291,41 +414,27 @@
 
             // Stepper transitions
             document.getElementById('btn-to-step-2').addEventListener('click', function() {
-                step1.style.display = 'none';
-                step2.style.display = 'block';
-                tab1.classList.remove('active');
-                tab2.classList.add('active');
-                window.scrollTo({ top: 120, behavior: 'smooth' });
+                if (!validatePanel(steps[0].panel)) return;
+                showStep(2, true);
             });
 
             document.getElementById('btn-back-to-step-1').addEventListener('click', function() {
-                step2.style.display = 'none';
-                step1.style.display = 'block';
-                tab2.classList.remove('active');
-                tab1.classList.add('active');
-                window.scrollTo({ top: 120, behavior: 'smooth' });
+                hideStepError();
+                showStep(1, true);
             });
 
             document.getElementById('btn-to-step-3').addEventListener('click', function() {
-                // update confirmation labels
+                if (!validatePanel(steps[1].panel)) return;
                 document.getElementById('conf-name').textContent = document.getElementById('name').value;
                 document.getElementById('conf-phone').textContent = document.getElementById('phone').value;
                 document.getElementById('conf-service').textContent = document.getElementById('opsi_pengemudi').value;
                 document.getElementById('conf-pickup').textContent = document.getElementById('metode_pengambilan').value + ' (' + document.getElementById('titik_jemput').value + ')';
-
-                step2.style.display = 'none';
-                step3.style.display = 'block';
-                tab2.classList.remove('active');
-                tab3.classList.add('active');
-                window.scrollTo({ top: 120, behavior: 'smooth' });
+                showStep(3, true);
             });
 
             document.getElementById('btn-back-to-step-2').addEventListener('click', function() {
-                step3.style.display = 'none';
-                step2.style.display = 'block';
-                tab3.classList.remove('active');
-                tab2.classList.add('active');
-                window.scrollTo({ top: 120, behavior: 'smooth' });
+                hideStepError();
+                showStep(2, true);
             });
         })();
     </script>
