@@ -4,10 +4,19 @@
             <h1>Manajemen Pengguna &amp; Staf</h1>
             <p>Kelola akun admin, kasir, pelanggan, serta verifikasi dokumen identitas KTP &amp; SIM.</p>
         </div>
-        <a href="{{ route('admin.users.create') }}" class="btn btn-primary">
-            <x-icon name="plus" />
-            <span>Tambah Pengguna</span>
-        </a>
+        <div class="inline-actions">
+            <form action="{{ route('admin.maintenance.run') }}" method="POST" data-confirm="Jalankan pembersihan dokumen kedaluwarsa &amp; pengecekan akun tidak aktif 30 hari sekarang?">
+                @csrf
+                <button type="submit" class="btn btn-outline">
+                    <x-icon name="spark" />
+                    <span>Jalankan Pembersihan Otomatis</span>
+                </button>
+            </form>
+            <a href="{{ route('admin.users.create') }}" class="btn btn-primary">
+                <x-icon name="plus" />
+                <span>Tambah Pengguna</span>
+            </a>
+        </div>
     </div>
 
     @if($errors->any())
@@ -18,13 +27,17 @@
     @endif
 
     <nav class="category-tabs" aria-label="Filter peran pengguna">
-        <a href="{{ route('admin.users.index') }}" class="chip {{ ! $role && ! $onlyPendingDocuments ? 'active' : '' }}" @if(! $role && ! $onlyPendingDocuments) aria-current="page" @endif><span>Semua</span></a>
+        <a href="{{ route('admin.users.index') }}" class="chip {{ ! $role && ! $onlyPendingDocuments && ! $onlyInactive ? 'active' : '' }}" @if(! $role && ! $onlyPendingDocuments && ! $onlyInactive) aria-current="page" @endif><span>Semua</span></a>
         @foreach($roles as $key => $label)
             <a href="{{ route('admin.users.index', ['role' => $key]) }}" class="chip {{ $role === $key ? 'active' : '' }}" @if($role === $key) aria-current="page" @endif><span>{{ $label }}</span></a>
         @endforeach
         <a href="{{ route('admin.users.index', ['dokumen' => 1]) }}" class="chip {{ $onlyPendingDocuments ? 'active' : '' }}" @if($onlyPendingDocuments) aria-current="page" @endif>
             <span>Dokumen menunggu</span>
             <span class="chip-count">{{ $pendingDocumentCount }}</span>
+        </a>
+        <a href="{{ route('admin.users.index', ['status' => 'nonaktif']) }}" class="chip {{ $onlyInactive ? 'active' : '' }}" @if($onlyInactive) aria-current="page" @endif>
+            <span>Akun nonaktif</span>
+            <span class="chip-count">{{ $inactiveUserCount }}</span>
         </a>
     </nav>
 
@@ -33,6 +46,7 @@
             <form class="table-tools" action="{{ route('admin.users.index') }}" method="GET" aria-label="Cari pengguna">
                 @if($role)<input type="hidden" name="role" value="{{ $role }}">@endif
                 @if($onlyPendingDocuments)<input type="hidden" name="dokumen" value="1">@endif
+                @if($onlyInactive)<input type="hidden" name="status" value="nonaktif">@endif
                 <div class="search-field">
                     <x-icon name="search" />
                     <label for="user-search" class="sr-only">Cari nama, email, atau nomor telepon</label>
@@ -40,7 +54,7 @@
                 </div>
                 <div class="inline-actions">
                     <button type="submit" class="btn btn-dark"><x-icon name="search" /><span>Cari</span></button>
-                    @if($search !== '' || $role || $onlyPendingDocuments)
+                    @if($search !== '' || $role || $onlyPendingDocuments || $onlyInactive)
                         <a href="{{ route('admin.users.index') }}" class="btn btn-ghost">Reset</a>
                     @endif
                 </div>
@@ -65,8 +79,12 @@
                                 <div class="od-row" style="--od-gap:12px;">
                                     <span class="avatar">{{ $user->initials }}</span>
                                     <div>
-                                        <strong>{{ $user->name }}</strong>
+                                        <div class="inline-actions" style="gap:6px;">
+                                            <strong>{{ $user->name }}</strong>
+                                            <span class="badge {{ $user->account_status_badge_class }}">{{ $user->account_status_label }}</span>
+                                        </div>
                                         <small>{{ $user->email }}@if($user->phone) &bull; {{ $user->phone }}@endif &bull; {{ $user->transaksi_count }} pesanan</small>
+                                        <small class="muted" style="display:block; margin-top:4px;">Aktivitas terakhir: {{ $user->last_activity_at?->diffForHumans() ?? 'Belum tercatat' }}</small>
                                     </div>
                                 </div>
                             </th>
@@ -112,6 +130,24 @@
                             </td>
                             <td class="text-right">
                                 <div class="inline-actions" style="justify-content:flex-end;">
+                                    @if(! $user->is(Auth::user()))
+                                        <form
+                                            action="{{ route('admin.users.toggle-status', $user->id) }}"
+                                            method="POST"
+                                            @if(! $user->isDeactivated())
+                                                data-confirm="Nonaktifkan akun {{ $user->name }}? Pengguna tidak akan dapat masuk hingga Anda mengaktifkannya kembali."
+                                            @endif
+                                            aria-label="{{ $user->isDeactivated() ? 'Aktifkan' : 'Nonaktifkan' }} akun {{ $user->name }}"
+                                        >
+                                            @csrf
+                                            @method('PATCH')
+                                            @if($user->isDeactivated())
+                                                <button type="submit" class="btn btn-outline btn-small" style="color:var(--green);">Aktifkan</button>
+                                            @else
+                                                <button type="submit" class="btn btn-outline btn-small" style="color:var(--amber, #b45309);">Nonaktifkan</button>
+                                            @endif
+                                        </form>
+                                    @endif
                                     <a href="{{ route('admin.users.edit', $user->id) }}" class="btn btn-outline btn-small btn-icon" aria-label="Ubah {{ $user->name }}" title="Ubah {{ $user->name }}">
                                         <x-icon name="edit" />
                                     </a>

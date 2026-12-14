@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('mazseh:purge-expired-documents')->dailyAt('02:00');
+Schedule::command('mazseh:process-inactive-users')->dailyAt('02:30');

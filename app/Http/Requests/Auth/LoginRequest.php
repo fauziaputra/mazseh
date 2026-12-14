@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Auth;
 
 use App\Models\User;
+use App\Services\AccountLifecycleService;
 use App\Services\ActivityLogService;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -91,7 +92,7 @@ class LoginRequest extends FormRequest
      *
      * @throws ValidationException
      */
-    public function authenticate(): void
+    public function authenticate(): User
     {
         $this->ensureIsNotRateLimited();
 
@@ -131,7 +132,28 @@ class LoginRequest extends FormRequest
 
         RateLimiter::clear($this->throttleKey());
 
+        if ($user->isDeactivatedForInactivity()) {
+            return $user;
+        }
+
+        if ($user->isDeactivated()) {
+            app(ActivityLogService::class)->log(
+                'users',
+                'LOGIN_FAILED',
+                "Percobaan login pada akun nonaktif (Admin): {$email}",
+                $user->id,
+                $this->ip()
+            );
+
+            throw ValidationException::withMessages([
+                'email' => 'Akun Anda dinonaktifkan oleh Administrator. Silakan hubungi tim MAZSEH untuk bantuan.',
+            ]);
+        }
+
         Auth::login($user, $remember);
+        app(AccountLifecycleService::class)->touchActivity($user, force: true);
+
+        return $user;
     }
 
     /**

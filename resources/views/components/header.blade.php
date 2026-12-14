@@ -1,4 +1,4 @@
-@php($isAuthPage = request()->routeIs('login', 'register', 'forgot-password'))
+@php($isAuthPage = request()->routeIs('login', 'register', 'forgot-password', 'account.inactive'))
 
 <header class="site-header {{ $isAuthPage ? 'is-immersive' : '' }}" data-swap="header">
     <div class="container header-inner">

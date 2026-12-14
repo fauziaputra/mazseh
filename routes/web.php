@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccountReactivationController;
 use App\Http\Controllers\Admin\CarController as AdminCarController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\KatalogMobilController as AdminKatalogMobilController;
@@ -59,7 +60,14 @@ Route::middleware('guest')->group(function () {
     Route::post('/forgot-password', [AuthController::class, 'sendResetLink'])
         ->middleware('throttle:forgot-password')
         ->name('forgot-password.post');
+    Route::get('/akun-nonaktif', [AccountReactivationController::class, 'showNotice'])->name('account.inactive');
+    Route::post('/akun-nonaktif/kirim-ulang', [AccountReactivationController::class, 'resend'])->name('account.reactivate.resend');
 });
+
+// Tautan aktivasi kembali akun nonaktif (di luar middleware guest agar tetap bisa diklik dari tab mana pun tanpa auto-login)
+Route::get('/akun-nonaktif/aktivasi/{user}/{nonce}', [AccountReactivationController::class, 'verify'])
+    ->whereNumber('user')
+    ->name('account.reactivate.verify');
 
 // Authenticated Routes
 Route::middleware('auth')->group(function () {
@@ -139,7 +147,9 @@ Route::middleware(['auth', 'role:admin'])
         Route::post('/users', [AdminUserController::class, 'store'])->name('users.store');
         Route::get('/users/{id}/edit', [AdminUserController::class, 'edit'])->whereNumber('id')->name('users.edit');
         Route::put('/users/{id}', [AdminUserController::class, 'update'])->whereNumber('id')->name('users.update');
+        Route::patch('/users/{id}/status', [AdminUserController::class, 'toggleStatus'])->whereNumber('id')->name('users.toggle-status');
         Route::delete('/users/{id}', [AdminUserController::class, 'destroy'])->whereNumber('id')->name('users.destroy');
+        Route::post('/maintenance/run', [AdminUserController::class, 'runMaintenance'])->name('maintenance.run');
 
         // 6. Laporan Keuangan & Operasional (Filter Tanggal, Export CSV, & Cetak)
         Route::get('/laporan', [AdminLaporanController::class, 'index'])->name('laporan.index');
