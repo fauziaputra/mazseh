@@ -21,44 +21,39 @@
 
         <!-- Booking Console Form -->
         <form action="{{ route('catalog.index') }}" method="GET">
-            <div class="booking-console">
-                <div class="console-field">
-                    <div class="console-label">
-                        <x-icon name="pin" />
-                        <label for="home-city">Lokasi pengambilan</label>
+            <div class="booking-console is-compact">
+                {{-- Satu kota: tampil sebagai teks, bukan pilihan. Lebih dari satu kota: kembali jadi dropdown. --}}
+                @if($cities->count() > 1)
+                    <div class="console-field">
+                        <div class="console-label">
+                            <label for="home-city">Lokasi pengambilan</label>
+                        </div>
+                        <select id="home-city" name="city">
+                            <option value="Semua kota">Semua kota</option>
+                            @foreach($cities as $city)
+                                <option value="{{ $city }}" {{ request('city') === $city ? 'selected' : '' }}>{{ $city }}</option>
+                            @endforeach
+                        </select>
                     </div>
-                    <select id="home-city" name="city">
-                        <option value="Semua kota">Semua kota</option>
-                        <option value="Klaten" {{ request('city') === 'Klaten' ? 'selected' : '' }}>Klaten</option>
-                    </select>
-                </div>
-
-                <div class="console-field">
-                    <div class="console-label">
-                        <x-icon name="car" />
-                        <label for="home-category">Jenis mobil</label>
+                @elseif($cities->isNotEmpty())
+                    <div class="console-field console-static">
+                        <span class="console-label">Lokasi pengambilan</span>
+                        <span class="console-value">
+                            <x-icon name="pin" />
+                            {{ $cities->first() }}
+                        </span>
                     </div>
-                    <select id="home-category" name="category">
-                        <option value="Semua">Semua</option>
-                        @foreach($categories as $cat)
-                            <option value="{{ $cat->nama_kategori }}" {{ request('category') === $cat->nama_kategori ? 'selected' : '' }}>
-                                {{ $cat->nama_kategori }}
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
+                @endif
 
                 <div class="console-dates">
                     <div>
                         <div class="console-label">
-                            <x-icon name="calendar" />
                             <label for="home-start">Tanggal ambil</label>
                         </div>
                         <input id="home-start" name="start" type="date" value="{{ request('start', now()->addDay()->format('Y-m-d')) }}" min="{{ now()->format('Y-m-d') }}" required>
                     </div>
                     <div>
                         <div class="console-label">
-                            <x-icon name="calendar" />
                             <label for="home-end">Tanggal kembali</label>
                         </div>
                         <input id="home-end" name="end" type="date" value="{{ request('end', now()->addDays(3)->format('Y-m-d')) }}" min="{{ now()->addDay()->format('Y-m-d') }}" required>

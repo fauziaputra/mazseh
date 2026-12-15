@@ -540,3 +540,19 @@ input:is([type=date],[type=time],[type=datetime-local],[type=month]):hover::-web
   .filter-panel.is-collapsible:not(.is-open) #catalog-filter-form{display:none}
   .filter-panel.is-collapsible.is-open{padding-bottom:20px}
 }
+
+/* BAR PENCARIAN BERANDA (ringkas): lokasi + dua tanggal + tombol; tanggal mendapat ruang terbesar */
+.booking-console.is-compact{grid-template-columns:minmax(160px,.8fr) minmax(0,2fr) auto}
+.console-static .console-label{font-size:11px;color:var(--sub);font-weight:650;letter-spacing:.03em}
+.console-value{display:flex;align-items:center;gap:6px;min-height:36px;padding:4px 0;font-size:14px;color:var(--ink)}
+.console-value .od-icon{--od-icon-size:16px;color:var(--orange-strong)}
+@media(max-width:1023px){
+  .booking-console.is-compact{grid-template-columns:minmax(0,1fr)}
+  .booking-console.is-compact .console-field{border:0;padding-right:0}
+  .booking-console.is-compact .console-dates{grid-column:1/-1}
+  .booking-console.is-compact>.btn{grid-column:1/-1}
+}
+@media(max-width:767px){
+  .console-static .console-label{font-size:10px}
+  .console-value{font-size:12px}
+}
