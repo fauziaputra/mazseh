@@ -24,7 +24,11 @@
                     <span>Perawatan</span>
                 @else
                     <x-icon name="clock" />
-                    <span>Cek jadwal</span>
+                    @php
+                        $startDate = \Carbon\Carbon::parse($start);
+                        $endDate = \Carbon\Carbon::parse($end);
+                    @endphp
+                    <span>Penuh {{ $startDate->translatedFormat($startDate->isSameMonth($endDate) ? 'j' : 'j M') }}&ndash;{{ $endDate->translatedFormat('j M') }}</span>
                 @endif
             </span>
         </div>

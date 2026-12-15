@@ -16,6 +16,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0f172a">
+    <x-brand-icons />
     <meta name="robots" content="noindex, nofollow">
     <title>{{ $title }} | {{ $panelName }} MAZSEH</title>
 
@@ -29,6 +30,7 @@
     <div class="workspace">
         <aside class="sidebar" id="kasir-sidebar" aria-label="Navigasi panel staf">
             <a class="brand" data-swap="brand" href="{{ route($isAdminArea ? 'admin.dashboard' : 'kasir.dashboard') }}">
+                <x-brand-symbol />
                 <div>
                     <span class="brand-name">MAZ<span>SEH</span></span>
                     <span class="brand-caption">PANEL {{ strtoupper($panelName) }}</span>
@@ -46,7 +48,7 @@
                         ['admin.users.index', ['admin.users.*'], 'users', 'Pengguna', $pendingDocumentCount],
                         ['admin.laporan.index', ['admin.laporan.*'], 'receipt', 'Laporan', 0],
                         ['admin.logs.index', ['admin.logs.*'], 'shield', 'Audit Log', 0],
-                        ['admin.chat-ai.index', ['admin.chat-ai.*'], 'spark', 'Chat AI', 0],
+                        ['admin.chat-ai.index', ['admin.chat-ai.*'], 'spark', 'Maz Bot', 0],
                     ] as [$routeName, $patterns, $icon, $label, $count])
                         <a href="{{ route($routeName) }}" class="sidebar-link {{ request()->routeIs(...$patterns) ? 'active' : '' }}" @if(request()->routeIs(...$patterns)) aria-current="page" @endif>
                             <x-icon :name="$icon" />
@@ -170,6 +172,7 @@
         });
     </script>
     <x-ui-actions />
+    <x-date-picker />
     <x-instant-navigation />
     <div id="page-scripts" data-swap="scripts">@stack('scripts')</div>
 </body>

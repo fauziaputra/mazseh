@@ -8,17 +8,25 @@
     ];
 @endphp
 
-<button type="button" class="ai-fab" id="ai-chat-toggle" aria-label="Buka Asisten AI MAZSEH" aria-controls="ai-chat-window" aria-expanded="false" title="Tanya Asisten MAZSEH">
+<button type="button" class="ai-fab" id="ai-chat-toggle" aria-label="Buka Maz Bot" aria-controls="ai-chat-window" aria-expanded="false" title="Tanya Maz Bot">
     <x-chat-mark />
+    <span class="ai-zzz" aria-hidden="true"><i>z</i><i>z</i><i>z</i></span>
 </button>
+
+<div class="ai-say" id="ai-say" role="status" hidden>
+    <button type="button" class="ai-say-text" id="ai-say-text"></button>
+    <button type="button" class="ai-say-close" id="ai-say-close" aria-label="Tutup pesan Maz Bot" title="Tutup">
+        <x-icon name="close" />
+    </button>
+</div>
 
 <section class="ai-window" id="ai-chat-window" data-state="closed" role="dialog" aria-modal="false" aria-labelledby="ai-chat-title" inert>
     <header class="ai-header">
-        <button type="button" class="ai-pet" aria-label="Elus robot MAZSEH" title="Elus aku">
+        <button type="button" class="ai-pet" aria-label="Elus Maz Bot" title="Elus aku">
             <x-chat-mark pettable />
         </button>
         <div class="ai-header-text">
-            <strong id="ai-chat-title">Asisten MAZSEH</strong>
+            <strong id="ai-chat-title">Maz Bot</strong>
             <span><span aria-hidden="true"></span><span class="online-text"> Online</span> &middot; siap 24 jam</span>
         </div>
         <div class="ai-header-actions">
@@ -33,10 +41,10 @@
 
     <div class="ai-body" id="ai-chat-body" aria-live="polite">
         <div class="ai-welcome">
-            <button type="button" class="ai-pet" aria-label="Elus robot MAZSEH" title="Elus aku">
+            <button type="button" class="ai-pet" aria-label="Elus Maz Bot" title="Elus aku">
                 <x-chat-mark pettable />
             </button>
-            <h2>Halo! Mau ke mana hari ini?</h2>
+            <h2>Halo, saya Maz Bot! Mau ke mana hari ini?</h2>
             <p>Tanyakan rekomendasi mobil, ketersediaan unit, tarif, atau syarat sewa. Saya jawab dalam hitungan detik.</p>
         </div>
 
@@ -124,8 +132,8 @@ document.addEventListener('DOMContentLoaded', function () {
         windowEl.dataset.state = isOpen ? 'open' : 'closed';
         windowEl.toggleAttribute('inert', !isOpen);
         toggle.setAttribute('aria-expanded', String(isOpen));
-        toggle.setAttribute('aria-label', isOpen ? 'Tutup Asisten AI MAZSEH' : 'Buka Asisten AI MAZSEH');
-        toggle.title = isOpen ? 'Tutup chat' : 'Tanya Asisten MAZSEH';
+        toggle.setAttribute('aria-label', isOpen ? 'Tutup Maz Bot' : 'Buka Maz Bot');
+        toggle.title = isOpen ? 'Tutup chat' : 'Tanya Maz Bot';
         rememberOpenState(isOpen);
 
         if (isOpen) {
@@ -141,6 +149,205 @@ document.addEventListener('DOMContentLoaded', function () {
                 toggle.classList.remove('is-instant');
             }));
         }
+    }
+
+    /** Maz Bot hidup: mengantuk saat sepi, bereaksi atas kejadian, dan menyapa lewat gelembung teks. */
+    function bringToLife() {
+        const say = document.getElementById('ai-say');
+        const sayText = document.getElementById('ai-say-text');
+        const MOODS = ['cheer', 'wave', 'worried', 'sad'];
+        const TIP_AFTER = 15000;
+        const DROWSY_AFTER = 40000;
+        const ASLEEP_AFTER = 20000;
+        // Jeda minimal antar gelembung dan jeda sebelum pesan yang sama boleh muncul lagi.
+        const MIN_GAP = 25000;
+        const REPEAT_AFTER = { home: 240000, tip: 120000, wake: 120000, 'hover-car': 180000, bottom: 300000, search: 15000 };
+        const DEFAULT_REPEAT = 180000;
+        const TIPS = [
+            'Tahu nggak? Pakai sopir bisa bikin perjalanan jauh lebih santai.',
+            'Butuh mobil buat rombongan? Aku bisa carikan yang 7 kursi.',
+            'Unggah KTP & SIM sekali, pesanan berikutnya jadi lebih cepat.',
+            'Mau tanya tarif atau syarat sewa? Klik aku saja.',
+            'Pesan lebih awal biar mobil favoritmu masih tersedia.',
+        ];
+        const WAKE_LINES = ['Eh, aku cuma merem sebentar kok!', 'Hoahm... aku sudah bangun!', 'Aku nggak tidur, cuma mengistirahatkan mata.'];
+        let sayTimer = 0;
+        let moodTimer = 0;
+        let idleTimer = 0;
+        let tipTimer = 0;
+        let sleepTimer = 0;
+        let lastActivity = 0;
+        let lastBubbleAt = 0;
+        let lastLine = '';
+        let idleState = 'awake';
+
+        function isChatOpen() {
+            return windowEl.dataset.state === 'open';
+        }
+
+        function isTyping() {
+            return document.activeElement?.matches?.('#main input:not([type=checkbox]):not([type=radio]), #main textarea, #main select') ?? false;
+        }
+
+        function pick(lines) {
+            const options = lines.filter(line => line && line !== lastLine);
+            return options.length ? options[Math.floor(Math.random() * options.length)] : lines[0];
+        }
+
+        /** Boleh bicara? Pesan kejadian (force) selalu boleh; sisanya menunggu jeda. */
+        function mayShow(key, force = false) {
+            if (isChatOpen()) return false;
+            if (force) return true;
+            if (isTyping() || !say.hidden || Date.now() - lastBubbleAt < MIN_GAP) return false;
+            try {
+                const seenAt = Number(sessionStorage.getItem('mazbot_seen_' + key) || 0);
+                return Date.now() - seenAt > (REPEAT_AFTER[key] ?? DEFAULT_REPEAT);
+            } catch (e) {
+                return true;
+            }
+        }
+
+        function remember(key) {
+            lastBubbleAt = Date.now();
+            try { sessionStorage.setItem('mazbot_seen_' + key, String(Date.now())); } catch (e) {}
+        }
+
+        function hideBubble() {
+            clearTimeout(sayTimer);
+            say.classList.remove('is-visible');
+            setTimeout(() => { if (!say.classList.contains('is-visible')) say.hidden = true; }, 250);
+        }
+
+        function showBubble(text, duration = 7000) {
+            if (isChatOpen() || !text) return;
+            lastLine = text;
+            sayText.textContent = text;
+            say.hidden = false;
+            requestAnimationFrame(() => say.classList.add('is-visible'));
+            clearTimeout(sayTimer);
+            sayTimer = setTimeout(hideBubble, duration);
+        }
+
+        /** Satu pintu untuk semua gelembung: cek jeda, catat, beri ekspresi, lalu tampilkan. */
+        function speak(key, lines, mood = 'wave', { force = false, delay = 0 } = {}) {
+            if (!mayShow(key, force)) return false;
+            remember(key);
+            setTimeout(() => {
+                if (isChatOpen()) return;
+                react(mood);
+                showBubble(pick([].concat(lines)));
+            }, delay);
+            return true;
+        }
+
+        function react(mood) {
+            if (!MOODS.includes(mood)) return;
+            toggle.classList.remove(...MOODS.map(name => 'mood-' + name));
+            void toggle.offsetWidth;
+            toggle.classList.add('mood-' + mood);
+            clearTimeout(moodTimer);
+            moodTimer = setTimeout(() => toggle.classList.remove('mood-' + mood), 2400);
+        }
+
+        function setIdle(state) {
+            idleState = state;
+            toggle.classList.toggle('is-drowsy', state === 'drowsy');
+            toggle.classList.toggle('is-asleep', state === 'asleep');
+        }
+
+        function wake() {
+            const wasAsleep = idleState === 'asleep';
+            setIdle('awake');
+            [idleTimer, tipTimer, sleepTimer].forEach(clearTimeout);
+            const tryTip = () => {
+                if (idleState === 'awake' && !speak('tip', TIPS)) tipTimer = setTimeout(tryTip, 8000);
+            };
+            tipTimer = setTimeout(tryTip, TIP_AFTER);
+            idleTimer = setTimeout(() => {
+                if (isChatOpen() || !say.hidden) return wake();
+                setIdle('drowsy');
+                sleepTimer = setTimeout(() => setIdle('asleep'), ASLEEP_AFTER);
+            }, DROWSY_AFTER);
+
+            if (wasAsleep) {
+                replayAnimation(toggle, 'is-tapped');
+                speak('wake', WAKE_LINES, 'wave', { delay: 450 });
+            }
+        }
+
+        function onActivity() {
+            const now = Date.now();
+            if (idleState === 'awake' && now - lastActivity < 1000) return;
+            lastActivity = now;
+            wake();
+        }
+
+        function readCue() {
+            const cue = document.querySelector('#main [data-bot-cue]');
+            if (cue) {
+                const key = cue.dataset.key;
+                wake();
+                const lines = cue.dataset.text.split('|');
+                const pageUrl = location.href;
+                const trySpeak = (attempt = 0) => {
+                    if (location.href !== pageUrl) return;
+                    if (!speak(key || 'event', lines, cue.dataset.mood, { force: !key, delay: attempt ? 0 : 700 }) && attempt < 3) {
+                        setTimeout(() => trySpeak(attempt + 1), 10000);
+                    }
+                };
+                trySpeak();
+            }
+
+            // Hasil pencarian katalog: sebutkan berapa mobil yang cocok.
+            if (location.pathname === '/cars' && location.search) {
+                const count = document.querySelectorAll('#main .car-card').length;
+                speak('search', count
+                    ? [`Ketemu ${count} mobil yang cocok. Mau aku bantu pilih?`, `Ada ${count} pilihan buatmu. Bingung? Tanya aku.`]
+                    : ['Belum ada yang cocok. Coba geser tanggalnya, atau tanya aku.'],
+                    count ? 'cheer' : 'worried', { delay: 600 });
+            }
+        }
+
+        // Kursor lama di satu kartu mobil: tawarkan bantuan soal mobil itu.
+        let hoverTimer = 0;
+        document.addEventListener('pointerover', event => {
+            const card = event.target.closest?.('.car-card');
+            if (!card || card.contains(event.relatedTarget)) return;
+            clearTimeout(hoverTimer);
+            hoverTimer = setTimeout(() => {
+                const name = card.querySelector('h3')?.textContent.trim();
+                if (name) speak('hover-car', [`Penasaran sama ${name}? Tanya aku soal tarif atau kapasitasnya.`, `${name} pilihan bagus! Mau aku cek detailnya?`]);
+            }, 2500);
+        });
+        document.addEventListener('pointerout', event => {
+            const card = event.target.closest?.('.car-card');
+            if (card && !card.contains(event.relatedTarget)) clearTimeout(hoverTimer);
+        });
+
+        // Sampai di bagian bawah halaman yang panjang.
+        window.addEventListener('scroll', () => {
+            const atBottom = innerHeight + scrollY >= document.documentElement.scrollHeight - 120;
+            if (atBottom && document.documentElement.scrollHeight > innerHeight * 1.8) {
+                speak('bottom', ['Sudah sampai bawah. Belum ketemu yang pas? Tanya aku saja.', 'Masih bingung? Ceritakan rencanamu, aku bantu.']);
+            }
+        }, { passive: true });
+
+        sayText.addEventListener('click', () => {
+            hideBubble();
+            setOpen(true);
+        });
+        document.getElementById('ai-say-close').addEventListener('click', hideBubble);
+        say.addEventListener('mouseenter', () => clearTimeout(sayTimer));
+        say.addEventListener('mouseleave', () => { sayTimer = setTimeout(hideBubble, 2500); });
+        toggle.addEventListener('click', () => { hideBubble(); wake(); });
+
+        ['pointermove', 'pointerdown', 'keydown', 'scroll', 'touchstart'].forEach(type => {
+            window.addEventListener(type, onActivity, { passive: true });
+        });
+        document.addEventListener('page:visit', readCue);
+
+        wake();
+        readCue();
     }
 
     function replayAnimation(element, className) {
@@ -239,6 +446,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (event.animationName === 'mark-hop') toggle.classList.remove('is-tapped');
     });
     followCursor();
+    bringToLife();
 
     windowEl.addEventListener('click', (event) => {
         const pet = event.target.closest('.ai-pet');
@@ -385,7 +593,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function appendTypingIndicator() {
         const bubble = document.createElement('div');
         bubble.className = 'ai-bubble bot ai-typing';
-        bubble.setAttribute('aria-label', 'Asisten sedang mengetik');
+        bubble.setAttribute('aria-label', 'Maz Bot sedang mengetik');
         bubble.innerHTML = '<span></span><span></span><span></span>';
         return appendRow('bot', bubble);
     }

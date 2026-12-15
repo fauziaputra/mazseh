@@ -98,9 +98,9 @@
                 </div>
                 <span class="badge blue">{{ $formatRupiah((float) $dailyIncome->sum('total')) }}</span>
             </div>
-            <div class="chart-bars chart-bars-7" role="img" aria-label="Grafik kas masuk tujuh hari terakhir">
+            <div class="chart-bars chart-bars-7" role="group" aria-label="Grafik kas masuk tujuh hari terakhir. Gunakan tombol panah untuk berpindah hari." data-chart>
                 @foreach($dailyIncome as $day)
-                    <div class="chart-column">
+                    <div class="chart-column" tabindex="{{ $day['is_today'] ? 0 : -1 }}" data-title="{{ $day['is_today'] ? 'Hari ini' : $day['label'] }}" data-detail="{{ $formatRupiah($day['total']) }} kas masuk" aria-label="{{ $day['is_today'] ? 'Hari ini' : $day['label'] }}: {{ $formatRupiah($day['total']) }}">
                         <span class="chart-value">{{ $formatShort($day['total']) }}</span>
                         <span class="chart-bar {{ $day['is_today'] ? 'is-today' : '' }}" style="height:{{ max(2, round($day['total'] / $maxDailyIncome * 100)) }}%"></span>
                         <small>{{ $day['is_today'] ? 'Hari ini' : $day['label'] }}</small>
@@ -136,7 +136,58 @@
     </div>
 
     @php
-        $verificationRows = $queue->isNotEmpty() ? $queue : $pendingPayments;
+        $maxShiftCount = max(1, $shift['hourly']->max('count'));
+        $shiftVerifications = $shift['approved_count'] + $shift['rejected_count'];
+    @endphp
+
+    <div class="dashboard-grid">
+        <section class="panel">
+            <div class="panel-title">
+                <div>
+                    <h2>Verifikasi saya hari ini</h2>
+                    <p>Jumlah pembayaran yang Anda proses per blok 3 jam.</p>
+                </div>
+                <span class="badge blue">{{ $shiftVerifications }} diproses</span>
+            </div>
+            <div class="chart-bars chart-bars-8" role="group" aria-label="Grafik verifikasi pembayaran Anda hari ini per tiga jam, total {{ $shiftVerifications }}. Gunakan tombol panah untuk berpindah blok jam." data-chart>
+                @foreach($shift['hourly'] as $block)
+                    <div class="chart-column" tabindex="{{ $block['is_current'] ? 0 : -1 }}" data-title="{{ $block['range'] }}{{ $block['is_current'] ? ' (sekarang)' : '' }}" data-detail="{{ $block['count'] }} verifikasi &bull; {{ $formatRupiah($block['total']) }} diterima" aria-label="{{ $block['range'] }}: {{ $block['count'] }} verifikasi, {{ $formatRupiah($block['total']) }} diterima">
+                        <span class="chart-value">{{ $block['count'] }}</span>
+                        <span class="chart-bar {{ $block['is_current'] ? 'is-today' : '' }}" style="height:{{ max(2, round($block['count'] / $maxShiftCount * 100)) }}%"></span>
+                        <small>{{ $block['label'] }}</small>
+                    </div>
+                @endforeach
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-title">
+                <div>
+                    <h2>Ringkasan shift</h2>
+                    <p>Hasil kerja Anda sejak 00.00 hari ini.</p>
+                </div>
+            </div>
+            <div class="fleet-summary">
+                <span>Pembayaran diterima</span>
+                <strong>{{ $shift['approved_count'] }}</strong>
+            </div>
+            <div class="fleet-summary">
+                <span>Pembayaran ditolak</span>
+                <strong>{{ $shift['rejected_count'] }}</strong>
+            </div>
+            <div class="fleet-summary">
+                <span>Nominal diterima</span>
+                <strong>{{ $formatRupiah($shift['approved_total']) }}</strong>
+            </div>
+            <div class="fleet-summary">
+                <span>Tingkat penerimaan</span>
+                <strong>{{ $shiftVerifications > 0 ? round($shift['approved_count'] / $shiftVerifications * 100) : 0 }}%</strong>
+            </div>
+        </section>
+    </div>
+
+    @php
+        $verificationRows =$queue->isNotEmpty() ? $queue : $pendingPayments;
     @endphp
 
     <section class="table-panel">
@@ -257,4 +308,6 @@
             </table>
         </div>
     </section>
+
+    <x-chart-interactions />
 </x-layouts.staff>

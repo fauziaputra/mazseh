@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\DocumentPelanggan;
 use App\Models\KatalogMobil;
 use App\Models\KategoriMobil;
+use App\Models\Pembayaran;
+use App\Models\Transaksi;
 use App\Models\User;
 use App\Services\TwoFactorService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -122,5 +124,92 @@ class AdminPanelTest extends TestCase
 
         $this->actingAs($admin)->patch(route('admin.users.document', $customer->id), ['status' => 'disetujui']);
         $this->assertSame('disetujui', $customer->dokumenPelanggan()->first()->status_verifikasi);
+    }
+
+    /**
+     * Dashboard admin menampilkan grafik pendapatan 30 hari (rentang 7/14/30 dapat dipilih), distribusi status, dan unit terlaris dari data asli.
+     */
+    public function test_admin_dashboard_charts_use_real_data(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $before = $this->actingAs($admin)->get(route('admin.dashboard'))->assertOk();
+        $todayRevenueBefore = $before->viewData('revenueTrend')->last()['total'];
+        $todayCountBefore = $before->viewData('revenueTrend')->last()['count'];
+        $statusBefore = $before->viewData('orderStatusDistribution');
+
+        $customer = User::factory()->create(['role' => 'pelanggan']);
+        $category = KategoriMobil::create(['nama_kategori' => 'Uji Grafik']);
+        $suffix = Str::upper(Str::random(5));
+        $car = KatalogMobil::create([
+            'id_kategori' => $category->id_kategori,
+            'plat_nomor' => 'G '.$suffix,
+            'merk_model' => 'Mobil Grafik '.$suffix,
+            'slug' => 'mobil-grafik-'.Str::lower($suffix),
+            'harga_sewa' => 300000,
+            'status_ketersediaan' => 'tersedia',
+        ]);
+
+        $leaderCount = (int) Transaksi::where('status_pesanan', '!=', 'dibatalkan')
+            ->selectRaw('COUNT(*) as total')
+            ->groupBy('id_mobil')
+            ->orderByDesc('total')
+            ->value('total');
+        $completedOrders = $leaderCount + 2;
+
+        foreach (range(1, $completedOrders) as $index) {
+            $order = $this->createChartOrder($customer, $car, $suffix.$index, 'selesai');
+            Pembayaran::create([
+                'id_transaksi' => $order->id_transaksi,
+                'jumlah_bayar' => 600000,
+                'status_pembayaran' => 'lunas',
+                'waktu_bayar' => now()->subHour(),
+                'waktu_verifikasi' => now(),
+            ]);
+        }
+        $this->createChartOrder($customer, $car, $suffix.'X', 'dibatalkan');
+
+        $response = $this->actingAs($admin)->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('Pendapatan')
+            ->assertSee('data-chart-ranges="revenue-chart"', false)
+            ->assertSee('data-range="30"', false)
+            ->assertSee('Status Pesanan')
+            ->assertSee('Unit Terlaris')
+            ->assertSee('Mobil Grafik '.$suffix);
+
+        $revenueTrend = $response->viewData('revenueTrend');
+        $this->assertCount(30, $revenueTrend);
+        $this->assertTrue($revenueTrend->last()['is_today']);
+        $this->assertSame(today()->toDateString(), $revenueTrend->last()['date']);
+        $this->assertEqualsWithDelta($todayRevenueBefore + 600000 * $completedOrders, $revenueTrend->last()['total'], 0.01);
+        $this->assertSame($todayCountBefore + $completedOrders, $revenueTrend->last()['count']);
+
+        $status = $response->viewData('orderStatusDistribution');
+        $this->assertSame(['menunggu_pembayaran', 'dikonfirmasi', 'sedang_disewa', 'selesai', 'dibatalkan'], $status->keys()->all());
+        $this->assertSame($statusBefore['selesai']['count'] + $completedOrders, $status['selesai']['count']);
+        $this->assertSame($statusBefore['dibatalkan']['count'] + 1, $status['dibatalkan']['count']);
+
+        $topCar = $response->viewData('topCars')->first();
+        $this->assertSame($car->id_mobil, $topCar['id_mobil']);
+        $this->assertSame($completedOrders, $topCar['total_sewa']);
+        $this->assertEqualsWithDelta(600000 * $completedOrders, $topCar['omzet'], 0.01);
+    }
+
+    /**
+     * Buat pesanan uji untuk data grafik dashboard.
+     */
+    private function createChartOrder(User $customer, KatalogMobil $car, string $code, string $status): Transaksi
+    {
+        return Transaksi::create([
+            'user_id' => $customer->id,
+            'id_mobil' => $car->id_mobil,
+            'kode_booking' => 'MZS-G'.$code,
+            'tanggal_mulai' => now()->subDays(3)->toDateString(),
+            'tanggal_selesai' => now()->subDay()->toDateString(),
+            'total_harga' => 600000,
+            'status_pesanan' => $status,
+            'titik_jemput' => 'Pool MAZSEH Klaten',
+            'waktu_pesan' => now()->subDays(4),
+        ]);
     }
 }

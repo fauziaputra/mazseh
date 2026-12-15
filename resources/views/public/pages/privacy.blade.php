@@ -1,6 +1,6 @@
 <x-layouts.app title="Kebijakan Privasi | MAZSEH">
     <div class="container">
-        <div class="page-top">
+        <div class="page-top is-centered">
             <div class="breadcrumbs">
                 <a href="{{ route('home') }}">Beranda</a>
                 <x-icon name="chevron" />

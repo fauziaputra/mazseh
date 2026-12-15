@@ -62,6 +62,93 @@
         </a>
     </div>
 
+    @php
+        $defaultRange = 14;
+        $visibleRevenue = $revenueTrend->slice(-$defaultRange);
+        $maxRevenue = max(1, $visibleRevenue->max('total'));
+        $revenueStartIndex = $revenueTrend->count() - $defaultRange;
+        $statusTotal = $orderStatusDistribution->sum('count');
+        $maxCarRentals = max(1, $topCars->max('total_sewa') ?? 0);
+    @endphp
+
+    <div class="dashboard-grid">
+        <section class="panel" data-revenue-panel>
+            <div class="panel-title">
+                <div>
+                    <h2>Pendapatan <span data-chart-range-label>{{ $defaultRange }}</span> hari</h2>
+                    <p>Total pembayaran lunas per hari berdasarkan waktu verifikasi.</p>
+                </div>
+                <div class="chart-toolbar">
+                    <div class="segmented" role="group" aria-label="Rentang grafik pendapatan" data-chart-ranges="revenue-chart">
+                        @foreach([7, 14, 30] as $range)
+                            <button type="button" data-range="{{ $range }}" aria-pressed="{{ $range === $defaultRange ? 'true' : 'false' }}">{{ $range }} hari</button>
+                        @endforeach
+                    </div>
+                    <span class="badge blue" data-chart-total>{{ $formatRupiah((float) $visibleRevenue->sum('total')) }}</span>
+                </div>
+            </div>
+            <div id="revenue-chart" class="chart-bars chart-bars-range" style="--cols:{{ $defaultRange }};" role="group" aria-label="Grafik pendapatan harian. Gunakan tombol panah untuk berpindah hari." data-chart>
+                @foreach($revenueTrend as $index => $day)
+                    <div class="chart-column" tabindex="{{ $day['is_today'] ? 0 : -1 }}" data-value="{{ $day['total'] }}" data-title="{{ $day['label'] }}{{ $day['is_today'] ? ' (hari ini)' : '' }}" data-detail="{{ $formatRupiah($day['total']) }} &bull; {{ $day['count'] }} pembayaran" aria-label="{{ $day['label'] }}: {{ $formatRupiah($day['total']) }}, {{ $day['count'] }} pembayaran" @if($index < $revenueStartIndex) hidden @endif>
+                        <span class="chart-bar {{ $day['is_today'] ? 'is-today' : '' }}" style="height:{{ max(2, round($day['total'] / $maxRevenue * 100)) }}%"></span>
+                        <small>{{ $day['day'] }}</small>
+                    </div>
+                @endforeach
+            </div>
+            <div class="chart-caption">
+                <span><span data-chart-start>{{ $visibleRevenue->first()['label'] }}</span> &ndash; hari ini</span>
+                <span>Rata-rata <span data-chart-average>{{ $formatRupiah((float) $visibleRevenue->avg('total')) }}</span>/hari &bull; Puncak <span data-chart-peak>{{ $formatRupiah((float) $visibleRevenue->max('total')) }}</span></span>
+            </div>
+        </section>
+
+        <section class="panel" data-status-chart>
+            <div class="panel-title">
+                <div>
+                    <h2>Status Pesanan</h2>
+                    <p>{{ $statusTotal }} pesanan tercatat di seluruh kanal.</p>
+                </div>
+            </div>
+            <div class="status-stack" aria-hidden="true">
+                @foreach($orderStatusDistribution as $key => $status)
+                    @if($status['count'] > 0)
+                        <span class="tone-{{ $status['badge'] }}" data-status="{{ $key }}" style="width:{{ round($status['count'] / $statusTotal * 100, 2) }}%" title="{{ $status['label'] }}: {{ $status['count'] }}"></span>
+                    @endif
+                @endforeach
+            </div>
+            @foreach($orderStatusDistribution as $key => $status)
+                <a href="{{ route('kasir.transaksi.index', ['status' => $key]) }}" class="meter-row" data-status="{{ $key }}" style="color:var(--ink);">
+                    <span>{{ $status['label'] }}</span>
+                    <strong>{{ $status['count'] }} <small style="display:inline;">({{ $statusTotal > 0 ? round($status['count'] / $statusTotal * 100) : 0 }}%)</small></strong>
+                    <span class="meter-track"><span class="meter-fill tone-{{ $status['badge'] }}" style="width:{{ $statusTotal > 0 ? round($status['count'] / $statusTotal * 100, 2) : 0 }}%"></span></span>
+                </a>
+            @endforeach
+        </section>
+    </div>
+
+    <section class="panel" style="margin-bottom:28px;">
+        <div class="panel-title">
+            <div>
+                <h2>Unit Terlaris</h2>
+                <p>Lima unit dengan jumlah pesanan terbanyak (pesanan batal tidak dihitung).</p>
+            </div>
+            <a href="{{ route('admin.laporan.index') }}" class="text-link">
+                <span>Laporan</span>
+                <x-icon name="arrow" />
+            </a>
+        </div>
+        @forelse($topCars as $index => $car)
+            <div class="meter-row">
+                <span><strong>{{ $index + 1 }}. {{ $car['nama'] }}</strong><small>{{ $car['plat_nomor'] }} &bull; omzet {{ $formatRupiah($car['omzet']) }}</small></span>
+                <strong>{{ $car['total_sewa'] }} pesanan</strong>
+                <span class="meter-track"><span class="meter-fill tone-orange" style="width:{{ round($car['total_sewa'] / $maxCarRentals * 100, 2) }}%"></span></span>
+            </div>
+        @empty
+            <div class="table-empty">
+                <p class="small">Belum ada pesanan untuk diperingkat.</p>
+            </div>
+        @endforelse
+    </section>
+
     <div class="dashboard-grid admin-grid">
         <section class="table-panel">
             <div class="panel-title">
@@ -175,4 +262,6 @@
             </table>
         </div>
     </section>
+
+    <x-chart-interactions />
 </x-layouts.staff>

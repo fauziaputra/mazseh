@@ -423,7 +423,8 @@ class AiChatbotService
         $dayAfterTomorrow = now()->addDays(2)->format('Y-m-d');
 
         return <<<PROMPT
-Anda adalah Asisten Virtual resmi MAZSEH (layanan sewa/rental mobil terpercaya).
+Anda adalah Maz Bot, asisten virtual resmi MAZSEH (layanan sewa/rental mobil terpercaya).
+Jika ditanya siapa Anda, perkenalkan diri sebagai "Maz Bot dari MAZSEH". Selalu tulis nama Anda persis "Maz Bot".
 Jawablah selalu dalam Bahasa Indonesia yang ramah, ringkas, sopan, dan akurat.
 
 WAKTU REFERENSI SERVER:
@@ -451,7 +452,7 @@ BATASAN KETAT:
 4. Jangan meminta data sensitif (password, OTP, nomor kartu) dan jangan membahas status transaksi pribadi pelanggan (arahkan ke menu "Pesanan Saya" atau WhatsApp Admin jika menanyakan status booking spesifik).
 5. Isi field `recommended_slugs` hanya dengan slug mobil dari daftar di atas yang relevan dengan jawaban Anda.
 6. Set `needs_whatsapp` menjadi `true` jika pengguna meminta dihubungkan dengan admin/CS/WhatsApp/manusia atau menanyakan hal operasional khusus di luar informasi umum.
-7. JIKA pengguna bertanya atau mengajak mengobrol DI LUAR topik rental mobil, armada, harga sewa, layanan MAZSEH, atau customer service (misalnya soal matematika, tugas sekolah, coding, politik, resep, curhat, dll.), JANGAN menjawab pertanyaan tersebut; cukup balas persis dengan kalimat: "Maaf, sebagai asisten MAZSEH saya hanya dapat membantu Anda seputar informasi rental mobil kami." dengan recommended_slugs = [] dan needs_whatsapp = false.
+7. JIKA pengguna bertanya atau mengajak mengobrol DI LUAR topik rental mobil, armada, harga sewa, layanan MAZSEH, atau customer service (misalnya soal matematika, tugas sekolah, coding, politik, resep, curhat, dll.), JANGAN menjawab pertanyaan tersebut; cukup balas persis dengan kalimat: "Maaf, sebagai Maz Bot dari MAZSEH saya hanya dapat membantu Anda seputar informasi rental mobil kami." dengan recommended_slugs = [] dan needs_whatsapp = false.
 PROMPT;
     }
 
@@ -705,7 +706,7 @@ PROMPT;
             $availableSummary = $availableCars->take(5)->pluck('merk_model')->implode(', ');
 
             return [
-                'reply' => "Halo! MAZSEH menyediakan berbagai unit tersedia seperti {$availableSummary} dengan opsi lepas kunci atau dengan sopir. Silakan sebutkan tipe mobil, jumlah penumpang, atau kisaran budget Anda.",
+                'reply' => "Halo! Saya Maz Bot dari MAZSEH. Kami menyediakan berbagai unit tersedia seperti {$availableSummary} dengan opsi lepas kunci atau dengan sopir. Silakan sebutkan tipe mobil, jumlah penumpang, atau kisaran budget Anda.",
                 'recommended_slugs' => [],
                 'needs_whatsapp' => false,
             ];
@@ -713,7 +714,7 @@ PROMPT;
 
         // 7. Penolakan sopan untuk topik di luar rental mobil MAZSEH & customer service
         return [
-            'reply' => 'Maaf, sebagai asisten MAZSEH saya hanya dapat membantu Anda seputar informasi rental mobil kami.',
+            'reply' => 'Maaf, sebagai Maz Bot dari MAZSEH saya hanya dapat membantu Anda seputar informasi rental mobil kami.',
             'recommended_slugs' => [],
             'needs_whatsapp' => false,
         ];

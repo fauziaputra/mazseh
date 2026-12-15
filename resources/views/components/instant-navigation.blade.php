@@ -4,6 +4,7 @@
     - Script halaman (@push('scripts')) dijalankan ulang tiap kunjungan, jadi bungkus dengan IIFE
       dan jangan menunggu DOMContentLoaded.
     - Tambahkan data-preload pada link ke halaman statis (misalnya login dan daftar) agar disiapkan sejak awal.
+    - Tambahkan data-keep-scroll pada link filter agar posisi gulir tidak kembali ke atas.
     - Tambahkan data-full-load pada link yang harus dibuka biasa (unduhan, kuitansi beda layout).
 --}}
 <script>
@@ -16,6 +17,7 @@
     const MEMBER_PATH = /^\/(orders|checkout|profile|notifikasi)(\/|$)/;
     const isGuest = @json(Auth::guest());
     const layoutName = document.body.dataset.layout;
+    const prefersReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
     const snapshots = new Map();
     const prefetches = new Map();
@@ -107,20 +109,35 @@
         return isFresh(entry) ? entry.request : requestPage(url);
     }
 
-    function swapPage(html) {
+    /**
+     * Tukar isi halaman. Dengan animate, pergantian dibungkus View Transition agar konten
+     * memudar halus (gaya animasinya di mazseh.css); onSwap dijalankan bersamaan dengan penukaran.
+     */
+    async function swapPage(html, { animate = false, onSwap = null } = {}) {
         const page = new DOMParser().parseFromString(html, 'text/html');
         if (page.body.dataset.layout !== layoutName || page.querySelector('style, #main script') || stylesheets(page) !== stylesheets(document)) {
             return null;
         }
 
-        const sidebarScroll = document.querySelector('.sidebar-nav')?.scrollTop;
-        document.querySelectorAll('[data-swap]').forEach(current => {
-            const next = page.querySelector(`[data-swap="${current.dataset.swap}"]`);
-            if (next) current.replaceWith(document.importNode(next, true));
-        });
-        if (sidebarScroll) document.querySelector('.sidebar-nav').scrollTop = sidebarScroll;
-        document.title = page.title;
-        revealActiveItems();
+        const update = () => {
+            const sidebarScroll = document.querySelector('.sidebar-nav')?.scrollTop;
+            document.querySelectorAll('[data-swap]').forEach(current => {
+                const next = page.querySelector(`[data-swap="${current.dataset.swap}"]`);
+                if (next) current.replaceWith(document.importNode(next, true));
+            });
+            if (sidebarScroll) document.querySelector('.sidebar-nav').scrollTop = sidebarScroll;
+            document.title = page.title;
+            onSwap?.();
+            revealActiveItems();
+        };
+
+        if (!animate || !document.startViewTransition || prefersReducedMotion.matches) {
+            update();
+            return page;
+        }
+        const transition = document.startViewTransition(update);
+        transition.ready.catch(() => {});
+        await transition.updateCallbackDone;
         return page;
     }
 
@@ -177,21 +194,22 @@
         hasUnsavedInput = false;
         markActive(url);
 
-        // Tampilkan salinan terakhir seketika; terkunci sampai data terbaru tiba.
-        const snapshot = snapshots.get(url);
-        const hasPreview = Boolean(snapshot && swapPage(snapshot));
-        if (hasPreview) scroll();
-        setLoading(true);
-
         try {
+            // Tampilkan salinan terakhir seketika; terkunci sampai data terbaru tiba.
+            const snapshot = snapshots.get(url);
+            const hasPreview = Boolean(snapshot && await swapPage(snapshot, { animate: true, onSwap: scroll }));
+            if (id !== visitId) return;
+            setLoading(true);
+
             const fresh = await takeFreshPage(url);
             if (id !== visitId) return;
 
+            // Hanya pergantian pertama yang dianimasikan; pembaruan data setelah pratinjau langsung ditukar.
             if (!hasPreview || fresh.html !== snapshot) {
-                const page = swapPage(fresh.html);
+                const page = await swapPage(fresh.html, { animate: !hasPreview, onSwap: hasPreview ? null : scroll });
                 if (!page) throw new Error('Halaman perlu dimuat penuh');
-                if (!hasPreview) scroll();
                 remember(fresh.url, fresh.html, page);
+                if (id !== visitId) return;
             }
             if (fresh.url !== url) {
                 currentUrl = fresh.url;
@@ -200,20 +218,21 @@
             setLoading(false);
             runPageScripts();
             focusHeading();
+            document.dispatchEvent(new CustomEvent('page:visit'));
             preloadStaticPages();
         } catch (error) {
             if (id === visitId) location.replace(url);
         }
     }
 
-    function navigate(url) {
+    function navigate(url, keepScroll = false) {
         scrollPositions.set(currentUrl, window.scrollY);
         history[url === currentUrl ? 'replaceState' : 'pushState'](null, '', url);
         document.getElementById('kasir-sidebar-scrim')?.click();
         try {
             document.querySelectorAll('[popover]:popover-open').forEach(el => el.hidePopover?.());
         } catch (_) {}
-        visit(url);
+        visit(url, keepScroll ? window.scrollY : 0);
     }
 
     document.addEventListener('click', event => {
@@ -223,7 +242,7 @@
         if (hasUnsavedInput) return;
 
         event.preventDefault();
-        navigate(pageKey(link.href));
+        navigate(pageKey(link.href), link.hasAttribute('data-keep-scroll'));
     });
 
     document.addEventListener('submit', event => {

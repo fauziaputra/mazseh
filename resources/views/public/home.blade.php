@@ -9,60 +9,51 @@
                     <span>Temukan Mobil Anda</span>
                     <x-icon name="arrow" />
                 </a>
-                <div class="hero-footnote">
-                    <x-icon name="check" /> Pilihan mobil & rincian biaya dalam satu tempat
-                </div>
             </div>
             <div class="hero-visual">
                 <div class="hero-word" aria-hidden="true">FORTUNER</div>
                 <img src="{{ asset('assets/fortuner.png') }}" width="600" height="400" alt="Toyota Fortuner, SUV tangguh pilihan MAZSEH" fetchpriority="high">
                 <div class="hero-car-label">
                     <span><strong>Toyota Fortuner</strong>SUV &bull; 7 penumpang</span>
-                    <span>Lebih banyak ruang.<br>Lebih banyak cerita.</span>
                 </div>
             </div>
         </section>
 
         <!-- Booking Console Form -->
         <form action="{{ route('catalog.index') }}" method="GET">
-            <div class="booking-console">
-                <div class="console-field">
-                    <div class="console-label">
-                        <x-icon name="pin" />
-                        <label for="home-city">Lokasi pengambilan</label>
+            <div class="booking-console is-compact">
+                {{-- Satu kota: tampil sebagai teks, bukan pilihan. Lebih dari satu kota: kembali jadi dropdown. --}}
+                @if($cities->count() > 1)
+                    <div class="console-field">
+                        <div class="console-label">
+                            <label for="home-city">Lokasi pengambilan</label>
+                        </div>
+                        <select id="home-city" name="city">
+                            <option value="Semua kota">Semua kota</option>
+                            @foreach($cities as $city)
+                                <option value="{{ $city }}" {{ request('city') === $city ? 'selected' : '' }}>{{ $city }}</option>
+                            @endforeach
+                        </select>
                     </div>
-                    <select id="home-city" name="city">
-                        <option value="Semua kota">Semua kota</option>
-                        <option value="Klaten" {{ request('city') === 'Klaten' ? 'selected' : '' }}>Klaten</option>
-                    </select>
-                </div>
-
-                <div class="console-field">
-                    <div class="console-label">
-                        <x-icon name="car" />
-                        <label for="home-category">Jenis mobil</label>
+                @elseif($cities->isNotEmpty())
+                    <div class="console-field console-static">
+                        <span class="console-label">Lokasi pengambilan</span>
+                        <span class="console-value">
+                            <x-icon name="pin" />
+                            {{ $cities->first() }}
+                        </span>
                     </div>
-                    <select id="home-category" name="category">
-                        <option value="Semua">Semua</option>
-                        @foreach($categories as $cat)
-                            <option value="{{ $cat->nama_kategori }}" {{ request('category') === $cat->nama_kategori ? 'selected' : '' }}>
-                                {{ $cat->nama_kategori }}
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
+                @endif
 
                 <div class="console-dates">
                     <div>
                         <div class="console-label">
-                            <x-icon name="calendar" />
                             <label for="home-start">Tanggal ambil</label>
                         </div>
                         <input id="home-start" name="start" type="date" value="{{ request('start', now()->addDay()->format('Y-m-d')) }}" min="{{ now()->format('Y-m-d') }}" required>
                     </div>
                     <div>
                         <div class="console-label">
-                            <x-icon name="calendar" />
                             <label for="home-end">Tanggal kembali</label>
                         </div>
                         <input id="home-end" name="end" type="date" value="{{ request('end', now()->addDays(3)->format('Y-m-d')) }}" min="{{ now()->addDay()->format('Y-m-d') }}" required>
@@ -81,22 +72,19 @@
             <div class="advantage">
                 <x-icon name="car" />
                 <div>
-                    <strong>Pilihan untuk setiap kebutuhan</strong>
-                    <span>Dari city car lincah hingga SUV premium</span>
+                    <strong>City car hingga SUV premium</strong>
                 </div>
             </div>
             <div class="advantage">
                 <x-icon name="receipt" />
                 <div>
-                    <strong>Biaya terlihat sejak awal</strong>
-                    <span>Rincian sewa transparan tanpa biaya tersembunyi</span>
+                    <strong>Rincian biaya sebelum bayar</strong>
                 </div>
             </div>
             <div class="advantage">
                 <x-icon name="calendar" />
                 <div>
-                    <strong>Jadwal sesuai rencana</strong>
-                    <span>Cari ketersediaan mobil langsung berdasarkan tanggal Anda</span>
+                    <strong>Ketersediaan sesuai tanggal Anda</strong>
                 </div>
             </div>
         </div>
@@ -104,11 +92,7 @@
         <!-- Featured Cars Section -->
         <section class="section">
             <div class="section-head">
-                <div>
-                    <div class="eyebrow">Temukan teman perjalanan</div>
-                    <h2>Mobil yang pas untuk Anda</h2>
-                    <p>Sesuaikan pilihan dengan tujuan dan kebutuhan perjalanan Anda.</p>
-                </div>
+                <h2>Mobil yang pas untuk Anda</h2>
                 <a href="{{ route('catalog.index') }}" class="text-link">
                     <span>Lihat semua mobil</span>
                     <x-icon name="arrow" />
@@ -116,11 +100,11 @@
             </div>
 
             <div class="category-tabs" aria-label="Kategori mobil">
-                <a href="{{ route('home') }}" class="chip {{ !request('category') || request('category') === 'Semua' ? 'active' : '' }}">
+                <a href="{{ route('home') }}" data-keep-scroll class="chip {{ !request('category') || request('category') === 'Semua' ? 'active' : '' }}">
                     <span>Semua mobil</span>
                 </a>
                 @foreach($categories as $cat)
-                    <a href="{{ route('home', ['category' => $cat->nama_kategori]) }}" class="chip {{ request('category') === $cat->nama_kategori ? 'active' : '' }}">
+                    <a href="{{ route('home', ['category' => $cat->nama_kategori]) }}" data-keep-scroll class="chip {{ request('category') === $cat->nama_kategori ? 'active' : '' }}">
                         <span>{{ $cat->nama_kategori }}</span>
                     </a>
                 @endforeach
@@ -145,9 +129,7 @@
     <section class="how-section section">
         <div class="container how-layout">
             <div>
-                <div class="eyebrow">Sederhana dari awal</div>
                 <h2>Rencana jalan?<br>Mulai dari sini.</h2>
-                <p class="small">Atur perjalanan tanpa melewatkan detail penting dengan 3 langkah mudah.</p>
             </div>
             <div class="steps-grid">
                 <div>
@@ -175,7 +157,7 @@
             <div class="contact-banner">
                 <div>
                     <h2>Ada rencana, tapi belum yakin pilih mobil yang mana?</h2>
-                    <p>Konsultasikan kebutuhan perjalanan Anda dengan tim kami atau tanyakan langsung ke Asisten AI MAZSEH.</p>
+                    <p>Tanya tim kami, atau Maz Bot di pojok kanan bawah.</p>
                 </div>
                 <a href="{{ route('contact') }}" class="btn btn-dark">
                     <span>Hubungi MAZSEH</span>

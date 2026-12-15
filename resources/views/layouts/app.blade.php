@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0f172a">
+    <x-brand-icons />
     <meta name="description" content="MAZSEH - Manajemen Armada, Zona Sewa, & E-Rental Handal. Sewa mobil untuk setiap kebutuhan perjalanan Anda.">
     <title>{{ $title ?? 'MAZSEH' }}</title>
 

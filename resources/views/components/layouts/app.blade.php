@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0f172a">
+    <x-brand-icons />
     <meta name="description" content="MAZSEH - Manajemen Armada, Zona Sewa, & E-Rental Handal. Sewa mobil untuk setiap kebutuhan perjalanan Anda.">
     <title>{{ $title ?? 'MAZSEH | Sewa Mobil untuk Setiap Perjalanan' }}</title>
 
@@ -54,6 +55,7 @@
     </div>
 
     <main id="main" data-swap="main" @if(session('_flash.old')) data-flash @endif>
+        <x-bot-cue />
         {{ $slot }}
     </main>
 
@@ -71,6 +73,7 @@
         });
     </script>
     <x-ui-actions />
+    <x-date-picker />
     <x-instant-navigation />
     <div id="page-scripts" data-swap="scripts">@stack('scripts')</div>
 </body>

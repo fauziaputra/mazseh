@@ -1,4 +1,4 @@
-<x-layouts.staff title="Monitoring Sesi Chat AI" heading="Monitoring Chat AI">
+<x-layouts.staff title="Monitoring Maz Bot" heading="Monitoring Maz Bot">
     @php
         $statusSesi = (string) request()->query('status_sesi', '');
         $search = trim((string) request()->query('q', ''));
@@ -6,8 +6,8 @@
 
     <div class="page-title">
         <div>
-            <h1>Monitoring Sesi Chat AI</h1>
-            <p>Pantau kualitas jawaban asisten AI dan sesi pelanggan yang dialihkan ke WhatsApp.</p>
+            <h1>Monitoring Maz Bot</h1>
+            <p>Pantau kualitas jawaban Maz Bot dan sesi pelanggan yang dialihkan ke WhatsApp.</p>
         </div>
     </div>
 

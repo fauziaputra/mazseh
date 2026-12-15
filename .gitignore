@@ -29,4 +29,8 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 /web_front_maszeh
+<<<<<<< HEAD
 /.unslop-anything/
+=======
+/.unslop-anything
+>>>>>>> front-end

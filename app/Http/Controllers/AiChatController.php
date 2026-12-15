@@ -13,7 +13,7 @@ class AiChatController extends Controller
     public function __construct(public AiChatbotService $chatbotService) {}
 
     /**
-     * Tangani pengiriman pesan ke Asisten AI MAZSEH dan simpan riwayat ke database.
+     * Tangani pengiriman pesan ke Maz Bot dan simpan riwayat ke database.
      */
     public function sendMessage(AiChatRequest $request): JsonResponse
     {

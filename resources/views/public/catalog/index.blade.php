@@ -12,15 +12,33 @@
             </div>
         </div>
 
+        @php
+            $activeFilterCount = collect([
+                filled(request('query')),
+                request('city', 'Semua kota') !== 'Semua kota',
+                request('category', 'Semua') !== 'Semua',
+                request('transmission', 'Semua') !== 'Semua',
+                filled(request('max')),
+            ])->filter()->count();
+        @endphp
+
         <div class="catalog-layout">
             <!-- Filter Sidebar -->
-            <aside class="panel filter-panel">
+            <aside class="panel filter-panel" id="catalog-filter">
                 <div class="filter-head">
                     <h3>Filter</h3>
+                    <button type="button" class="filter-toggle" aria-expanded="false" aria-controls="catalog-filter-form">
+                        <span>Filter</span>
+                        @if($activeFilterCount > 0)
+                            <span class="filter-count" aria-hidden="true">{{ $activeFilterCount }}</span>
+                            <span class="sr-only">, {{ $activeFilterCount }} filter aktif</span>
+                        @endif
+                        <x-icon name="down" />
+                    </button>
                     <a href="{{ route('catalog.index') }}" class="text-link" style="min-height:auto;">Reset</a>
                 </div>
 
-                <form action="{{ route('catalog.index') }}" method="GET">
+                <form action="{{ route('catalog.index') }}" method="GET" id="catalog-filter-form">
                     <div class="filter-fields">
                         <div class="field">
                             <label for="filter-query">Cari mobil</label>
@@ -121,4 +139,20 @@
             </div>
         </div>
     </div>
+
+    @push('scripts')
+    <script>
+        (function () {
+            const panel = document.getElementById('catalog-filter');
+            const toggle = panel?.querySelector('.filter-toggle');
+            if (!panel || !toggle) return;
+
+            panel.classList.add('is-collapsible');
+            toggle.addEventListener('click', () => {
+                const isOpen = panel.classList.toggle('is-open');
+                toggle.setAttribute('aria-expanded', String(isOpen));
+            });
+        })();
+    </script>
+    @endpush
 </x-layouts.app>

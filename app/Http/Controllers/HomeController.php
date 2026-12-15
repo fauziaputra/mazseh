@@ -28,6 +28,8 @@ class HomeController extends Controller
 
         $cars = $carsQuery->get();
 
-        return view('public.home', compact('categories', 'cars'));
+        $cities = KatalogMobil::query()->distinct()->orderBy('kota')->pluck('kota');
+
+        return view('public.home', compact('categories', 'cars', 'cities'));
     }
 }

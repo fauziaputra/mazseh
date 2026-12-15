@@ -10,9 +10,9 @@
         <div class="panel success-page" style="margin-top:32px;">
             <div class="od-row" style="justify-content:space-between; margin-bottom:16px;">
                 <a class="brand" href="{{ route('home') }}">
+                    <x-brand-symbol />
                     <div>
                         <span class="brand-name">MAZ<span>SEH</span></span>
-                        <span class="brand-caption">YOUR JOURNEY, OUR DRIVE</span>
                     </div>
                 </a>
                 <span class="badge {{ $order->pembayaran && $order->pembayaran->status_pembayaran === 'lunas' ? 'green' : 'amber' }}">

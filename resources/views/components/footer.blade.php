@@ -3,9 +3,9 @@
         <div class="footer-main">
             <div>
                 <a class="brand" href="{{ route('home') }}">
+                    <x-brand-symbol />
                     <div>
                         <span class="brand-name">MAZ<span>SEH</span></span>
-                        <span class="brand-caption">YOUR JOURNEY, OUR DRIVE</span>
                     </div>
                 </a>
                 <p>Manajemen Armada, Zona Sewa, & E-Rental Handal. Temukan mobil yang tepat untuk setiap rencana perjalanan Anda dengan mudah, aman, dan transparan.</p>
