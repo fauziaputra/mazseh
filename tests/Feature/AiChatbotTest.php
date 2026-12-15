@@ -281,6 +281,7 @@ class AiChatbotTest extends TestCase
         $response->assertJsonPath('status', 'diselesaikan_ai');
         $response->assertJsonPath('recommended_cars', []);
         $response->assertJsonPath('whatsapp_url', null);
+        $response->assertJsonPath('suggested_replies', []);
 
         $mathResponse = $this->postJson('/ai-chat', [
             'message' => 'hitung 150000 + 250000',
@@ -291,6 +292,7 @@ class AiChatbotTest extends TestCase
             'reply',
             'Maaf, sebagai Maz Bot dari MAZSEH saya hanya dapat membantu Anda seputar informasi rental mobil kami.'
         );
+        $mathResponse->assertJsonPath('suggested_replies', []);
     }
 
     /**
@@ -568,5 +570,300 @@ class AiChatbotTest extends TestCase
 
         $availableRecommendedSlugs = collect($availableResponse->json('recommended_cars'))->pluck('slug')->all();
         $this->assertContains('fortuner', $availableRecommendedSlugs);
+    }
+
+    /**
+     * Memastikan response Gemini mengembalikan suggested_replies yang disanitasi dan dibatasi maksimal 3 item.
+     */
+    public function test_gemini_mengembalikan_suggested_replies_dan_dibatasi_maksimal_tiga(): void
+    {
+        config([
+            'services.gemini.api_key' => 'fake-gemini-key',
+            'services.gemini.fallback_models' => [],
+        ]);
+
+        Http::fake([
+            'https://generativelanguage.googleapis.com/v1beta/interactions' => Http::response([
+                'id' => 'int_suggested_1',
+                'steps' => [
+                    [
+                        'type' => 'model_output',
+                        'content' => [
+                            [
+                                'type' => 'text',
+                                'text' => json_encode([
+                                    'reply' => 'Toyota Innova Zenix sangat cocok untuk perjalanan Anda.',
+                                    'recommended_slugs' => ['zenix'],
+                                    'needs_whatsapp' => false,
+                                    'suggested_replies' => [
+                                        '   ',
+                                        'Buatkan   itinerary Dieng 2 hari',
+                                        'Buatkan itinerary Dieng 2 hari',
+                                        'Hitung estimasi kalau pakai sopir',
+                                        'Cek ketersediaan akhir pekan ini',
+                                        'Opsi keempat yang seharusnya dipotong',
+                                    ],
+                                ], JSON_THROW_ON_ERROR),
+                            ],
+                        ],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $response = $this->postJson('/ai-chat', [
+            'message' => 'Mobil apa yang nyaman ke Dieng?',
+        ]);
+
+        $response->assertStatus(200);
+        $response->assertJsonPath('suggested_replies', [
+            'Buatkan itinerary Dieng 2 hari',
+            'Hitung estimasi kalau pakai sopir',
+            'Cek ketersediaan akhir pekan ini',
+        ]);
+    }
+
+    /**
+     * Memastikan Model Fallback otomatis beralih ke model cadangan ketika model utama terkena HTTP 429.
+     */
+    public function test_model_fallback_beralih_ke_model_cadangan_saat_model_utama_kena_429(): void
+    {
+        config([
+            'services.gemini.api_key' => 'fake-key',
+            'services.gemini.model' => 'gemini-primary',
+            'services.gemini.fallback_models' => ['gemini-backup'],
+        ]);
+
+        Http::fake([
+            'https://generativelanguage.googleapis.com/v1beta/interactions' => Http::sequence()
+                ->push(['error' => 'Rate limit exceeded'], 429)
+                ->push([
+                    'id' => 'int_backup_ok',
+                    'steps' => [
+                        [
+                            'type' => 'model_output',
+                            'content' => [
+                                [
+                                    'type' => 'text',
+                                    'text' => json_encode([
+                                        'reply' => 'Halo! Dari model cadangan, Toyota Avanza siap menemani perjalanan Anda.',
+                                        'recommended_slugs' => ['avanza'],
+                                        'needs_whatsapp' => false,
+                                        'suggested_replies' => ['Hitung estimasi kalau pakai sopir', 'Cek ketersediaan besok'],
+                                    ], JSON_THROW_ON_ERROR),
+                                ],
+                            ],
+                        ],
+                    ],
+                ], 200),
+        ]);
+
+        $response = $this->postJson('/ai-chat', [
+            'message' => 'Rekomendasi mobil keluarga yang irit?',
+        ]);
+
+        $response->assertStatus(200);
+        $response->assertJsonPath('reply', 'Halo! Dari model cadangan, Toyota Avanza siap menemani perjalanan Anda.');
+        $response->assertJsonPath('suggested_replies', ['Hitung estimasi kalau pakai sopir', 'Cek ketersediaan besok']);
+
+        Http::assertSentCount(2);
+
+        $recorded = Http::recorded();
+        $this->assertSame('gemini-primary', $recorded[0][0]->data()['model'] ?? null);
+        $this->assertSame('gemini-backup', $recorded[1][0]->data()['model'] ?? null);
+    }
+
+    /**
+     * Memastikan Model Fallback tidak mencoba ulang ke model cadangan saat terjadi error autentikasi HTTP 401.
+     */
+    public function test_model_fallback_tidak_mencoba_ulang_saat_error_autentikasi_401(): void
+    {
+        config([
+            'services.gemini.api_key' => 'invalid-key',
+            'services.gemini.model' => 'gemini-primary',
+            'services.gemini.fallback_models' => ['gemini-backup'],
+        ]);
+
+        Http::fake([
+            'https://generativelanguage.googleapis.com/v1beta/interactions' => Http::response(
+                ['error' => 'Unauthorized'],
+                401
+            ),
+        ]);
+
+        $response = $this->postJson('/ai-chat', [
+            'message' => 'Apakah Toyota Fortuner tersedia?',
+        ]);
+
+        $response->assertStatus(200);
+        $this->assertStringContainsString('Fortuner', (string) $response->json('reply'));
+        Http::assertSentCount(1);
+    }
+
+    /**
+     * Memastikan pra-hitung simulasi anggaran trip disisipkan ke system_instruction tanpa menambah request API.
+     */
+    public function test_simulasi_anggaran_trip_disisipkan_ke_system_instruction_tanpa_menambah_request(): void
+    {
+        config([
+            'services.gemini.api_key' => 'fake-gemini-key',
+            'services.gemini.fallback_models' => [],
+        ]);
+
+        Http::fake([
+            'https://generativelanguage.googleapis.com/v1beta/interactions' => Http::response([
+                'id' => 'int_dieng_1',
+                'steps' => [
+                    [
+                        'type' => 'model_output',
+                        'content' => [
+                            [
+                                'type' => 'text',
+                                'text' => json_encode([
+                                    'reply' => 'Untuk ke Dieng 2 hari dengan budget Rp1,6 juta, Toyota Innova Zenix (Rp1.300.000) dan Toyota Avanza (Rp700.000 lepas kunci / Rp1.100.000 + sopir) sangat pas.',
+                                    'recommended_slugs' => ['zenix', 'avanza'],
+                                    'needs_whatsapp' => false,
+                                    'suggested_replies' => [
+                                        'Buatkan itinerary Dieng 2 hari',
+                                        'Hitung estimasi kalau pakai sopir',
+                                        'Cek ketersediaan akhir pekan ini',
+                                    ],
+                                ], JSON_THROW_ON_ERROR),
+                            ],
+                        ],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $response = $this->postJson('/ai-chat', [
+            'message' => 'Saya mau pergi ke Dieng selama 2 hari, budget saya 1,6 juta, mobil apa yang cocok?',
+        ]);
+
+        $response->assertStatus(200);
+        Http::assertSentCount(1);
+
+        $recorded = Http::recorded();
+        $systemInstruction = (string) ($recorded[0][0]->data()['system_instruction'] ?? '');
+
+        $this->assertStringContainsString('SIMULASI ANGGARAN OTOMATIS', $systemInstruction);
+        $this->assertStringContainsString('Durasi: 2 hari', $systemInstruction);
+        $this->assertStringContainsString('1.600.000', $systemInstruction);
+        $this->assertStringContainsString('Toyota Innova Zenix', $systemInstruction);
+        $this->assertStringContainsString('1.300.000', $systemInstruction);
+        $this->assertStringContainsString('Toyota Avanza', $systemInstruction);
+        $this->assertStringContainsString('700.000', $systemInstruction);
+        $this->assertStringContainsString('Toyota Fortuner', $systemInstruction);
+        $this->assertStringContainsString('1.700.000', $systemInstruction);
+    }
+
+    /**
+     * Memastikan fallback lokal menangani rencana wisata, durasi, dan simulasi budget multi-hari dengan akurat.
+     */
+    public function test_fallback_lokal_menangani_rencana_wisata_durasi_dan_budget_multi_hari(): void
+    {
+        config(['services.gemini.api_key' => '']);
+
+        $response = $this->postJson('/ai-chat', [
+            'message' => 'Saya mau pergi ke Dieng selama 2 hari, budget saya 1,6 juta, kira-kira mobil yang cocok apa ya?',
+        ]);
+
+        $response->assertStatus(200);
+        $reply = (string) $response->json('reply');
+
+        $this->assertStringNotContainsString(
+            'Maaf, sebagai Maz Bot dari MAZSEH saya hanya dapat membantu Anda seputar informasi rental mobil kami.',
+            $reply
+        );
+        $this->assertStringContainsString('Zenix', $reply);
+        $this->assertStringContainsString('Avanza', $reply);
+        $this->assertStringContainsString('1.300.000', $reply);
+        $this->assertStringContainsString('700.000', $reply);
+        $this->assertStringNotContainsStringIgnoringCase('klaten', $reply);
+
+        $recommendedSlugs = collect($response->json('recommended_cars'))->pluck('slug')->all();
+        $this->assertContains('zenix', $recommendedSlugs);
+        $this->assertContains('avanza', $recommendedSlugs);
+
+        $suggestedReplies = $response->json('suggested_replies');
+        $this->assertIsArray($suggestedReplies);
+        $this->assertNotEmpty($suggestedReplies);
+        $this->assertLessThanOrEqual(3, count($suggestedReplies));
+
+        // Follow-up rekomendasi wisata Dieng tidak boleh ditolak sebagai off-topic
+        $travelResponse = $this->postJson('/ai-chat', [
+            'message' => 'Rekomendasi tempat wisata di Dieng dong',
+        ]);
+
+        $travelResponse->assertStatus(200);
+        $travelReply = (string) $travelResponse->json('reply');
+        $this->assertStringNotContainsString(
+            'Maaf, sebagai Maz Bot dari MAZSEH saya hanya dapat membantu Anda seputar informasi rental mobil kami.',
+            $travelReply
+        );
+        $this->assertStringContainsString('Dieng', $travelReply);
+        $this->assertStringContainsString('Sikunir', $travelReply);
+        $this->assertNotEmpty($travelResponse->json('suggested_replies'));
+    }
+
+    /**
+     * Memastikan validasi history menerima hingga 12 item dan meneruskan maksimal 10 pesan terakhir ke Gemini.
+     */
+    public function test_riwayat_percakapan_menerima_hingga_12_pesan_dan_mengirim_10_pesan_terakhir(): void
+    {
+        config([
+            'services.gemini.api_key' => 'fake-gemini-key',
+            'services.gemini.fallback_models' => [],
+        ]);
+
+        Http::fake([
+            'https://generativelanguage.googleapis.com/v1beta/interactions' => Http::response([
+                'id' => 'int_history_12',
+                'steps' => [
+                    [
+                        'type' => 'model_output',
+                        'content' => [
+                            [
+                                'type' => 'text',
+                                'text' => json_encode([
+                                    'reply' => 'Baik, saya masih ingat rencana perjalanan Anda.',
+                                    'recommended_slugs' => [],
+                                    'needs_whatsapp' => false,
+                                    'suggested_replies' => ['Cek ketersediaan besok'],
+                                ], JSON_THROW_ON_ERROR),
+                            ],
+                        ],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $history12 = [];
+        for ($i = 1; $i <= 12; $i++) {
+            $history12[] = [
+                'role' => $i % 2 === 1 ? 'user' : 'model',
+                'text' => "Pesan riwayat ke-{$i}",
+            ];
+        }
+
+        $response = $this->postJson('/ai-chat', [
+            'message' => 'Lanjutkan rekomendasi tadi ya',
+            'history' => $history12,
+        ]);
+
+        $response->assertStatus(200);
+
+        $recorded = Http::recorded();
+        $sentInput = $recorded[0][0]->data()['input'] ?? [];
+        // 10 history turns + 1 current user message = 11 steps
+        $this->assertCount(11, $sentInput);
+        $this->assertSame('Pesan riwayat ke-3', $sentInput[0]['content'][0]['text'] ?? null);
+
+        // 13 history turns harus ditolak validasi 422
+        $history13 = array_merge($history12, [['role' => 'user', 'text' => 'Pesan ke-13']]);
+        $this->postJson('/ai-chat', [
+            'message' => 'Tes kelebihan history',
+            'history' => $history13,
+        ])->assertStatus(422)->assertJsonValidationErrors(['history']);
     }
 }

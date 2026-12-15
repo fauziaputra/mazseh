@@ -1,9 +1,9 @@
 @php
     $waNumber = preg_replace('/[^0-9]/', '', (string) config('services.whatsapp.admin_number', '6285785180423'));
     $quickPrompts = [
+        'Saya mau pergi ke Dieng selama 2 hari, budget saya 1,6 juta, kira-kira mobil yang cocok apa ya?' => 'Trip Dieng 2 hari (1,6 jt)',
         'Rekomendasi mobil untuk perjalanan keluarga' => 'Mobil untuk keluarga',
         'Apa saja syarat sewa lepas kunci?' => 'Syarat lepas kunci',
-        'Berapa tarif sewa Toyota Fortuner dan Innova Zenix?' => 'Tarif Fortuner & Zenix',
         'Hubungkan saya dengan admin via WhatsApp' => 'Bicara dengan staf',
     ];
 @endphp
@@ -45,7 +45,7 @@
                 <x-chat-mark pettable />
             </button>
             <h2>Halo, saya Maz Bot! Mau ke mana hari ini?</h2>
-            <p>Tanyakan rekomendasi mobil, ketersediaan unit, tarif, atau syarat sewa. Saya jawab dalam hitungan detik.</p>
+            <p>Ceritakan rencana wisata, durasi, atau budget Anda. Saya bantu pilihkan mobil, estimasi biaya, hingga rekomendasi rute perjalanan.</p>
         </div>
 
         <div class="ai-quick-prompts" id="ai-quick-prompts">
@@ -408,11 +408,15 @@ document.addEventListener('DOMContentLoaded', function () {
         body.querySelectorAll('#ai-quick-prompts, .ai-welcome').forEach(el => el.remove());
     }
 
+    function clearSuggestedReplies() {
+        body.querySelectorAll('.ai-suggested-row').forEach(el => el.remove());
+    }
+
     function renderStoredHistory() {
         if (chatMessages.length === 0) return;
         removeIntro();
 
-        chatMessages.forEach(item => {
+        chatMessages.forEach((item, index) => {
             const domRole = item.role === 'model' ? 'bot' : 'user';
             appendBubble(item.text, domRole, item.time, false);
             if (domRole === 'bot' && Array.isArray(item.recommended_cars) && item.recommended_cars.length > 0) {
@@ -420,6 +424,14 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             if (domRole === 'bot' && item.whatsapp_url) {
                 appendWhatsappAction(item.whatsapp_url, false);
+            }
+            if (
+                index === chatMessages.length - 1
+                && domRole === 'bot'
+                && Array.isArray(item.suggested_replies)
+                && item.suggested_replies.length > 0
+            ) {
+                appendSuggestedReplies(item.suggested_replies, false);
             }
         });
     }
@@ -482,8 +494,9 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!text || isSending) return;
 
         removeIntro();
+        clearSuggestedReplies();
 
-        const historyPayload = chatMessages.slice(-8).map(item => ({
+        const historyPayload = chatMessages.slice(-10).map(item => ({
             role: item.role,
             text: item.text
         }));
@@ -523,6 +536,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 const botTime = formatTime();
                 const recommendedCars = Array.isArray(data.recommended_cars) ? data.recommended_cars : [];
                 const waUrl = (data.status === 'dialihkan_ke_wa' && data.whatsapp_url) ? data.whatsapp_url : null;
+                const suggestedReplies = Array.isArray(data.suggested_replies) ? data.suggested_replies : [];
 
                 appendBubble(data.reply, 'bot', botTime);
                 if (recommendedCars.length > 0) {
@@ -531,13 +545,17 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (waUrl) {
                     appendWhatsappAction(waUrl);
                 }
+                if (suggestedReplies.length > 0) {
+                    appendSuggestedReplies(suggestedReplies);
+                }
 
                 chatMessages.push({
                     role: 'model',
                     text: data.reply,
                     time: botTime,
                     recommended_cars: recommendedCars,
-                    whatsapp_url: waUrl
+                    whatsapp_url: waUrl,
+                    suggested_replies: suggestedReplies
                 });
                 saveHistory();
             } else {
@@ -647,6 +665,39 @@ document.addEventListener('DOMContentLoaded', function () {
         link.append(createIcon(PHONE_PATH), 'Lanjutkan di WhatsApp');
 
         appendRow('bot', link, animate);
+    }
+
+    function appendSuggestedReplies(replies, animate = true) {
+        clearSuggestedReplies();
+        if (!Array.isArray(replies) || replies.length === 0) return;
+
+        const wrapper = document.createElement('div');
+        wrapper.className = 'ai-suggested-replies';
+        wrapper.setAttribute('role', 'group');
+        wrapper.setAttribute('aria-label', 'Saran pertanyaan lanjutan');
+
+        replies.slice(0, 3).forEach(label => {
+            const text = String(label || '').trim();
+            if (!text) return;
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'ai-reply-chip';
+            btn.textContent = text;
+            btn.addEventListener('click', () => {
+                if (isSending) return;
+                clearSuggestedReplies();
+                input.value = text;
+                syncSendState();
+                form.requestSubmit();
+            });
+            wrapper.appendChild(btn);
+        });
+
+        if (wrapper.children.length > 0) {
+            const row = appendRow('bot', wrapper, animate);
+            row.classList.add('ai-suggested-row');
+        }
     }
 
     function escapeHtml(str) {

@@ -14,6 +14,15 @@ class AiChatbotService
     protected const MAX_TOOL_ITERATIONS = 3;
 
     /**
+     * Daftar status HTTP Gemini API yang aman dicoba ulang ke model cadangan.
+     *
+     * @var array<int, int>
+     */
+    protected const RETRYABLE_HTTP_STATUSES = [404, 429, 500, 502, 503, 504];
+
+    protected const DRIVER_FEE_PER_DAY = 200000;
+
+    /**
      * Menghasilkan balasan asisten AI (Gemini API dengan auto-fallback mesin lokal).
      *
      * @param  array<int, array{role: string, text: string}>  $history
@@ -21,6 +30,7 @@ class AiChatbotService
      *     reply: string,
      *     needs_whatsapp: bool,
      *     recommended_cars: array<int, array{slug: string, name: string, price: string, status: string, url: string}>,
+     *     suggested_replies: array<int, string>,
      *     source: string
      * }
      */
@@ -30,7 +40,8 @@ class AiChatbotService
             ->orderBy('harga_sewa')
             ->get();
 
-        $aiResult = $this->askGemini($message, $history, $cars);
+        $tripContext = $this->analyzeTripBudget($message, $cars);
+        $aiResult = $this->askGemini($message, $history, $cars, $tripContext);
 
         if ($aiResult !== null) {
             $recommendedCars = $this->resolveRecommendedCars(
@@ -44,11 +55,12 @@ class AiChatbotService
                 'reply' => $aiResult['reply'],
                 'needs_whatsapp' => $aiResult['needs_whatsapp'],
                 'recommended_cars' => $recommendedCars,
+                'suggested_replies' => $this->sanitizeSuggestedReplies($aiResult['suggested_replies']),
                 'source' => 'gemini',
             ];
         }
 
-        $fallback = $this->generateLocalFallback($message, $history, $cars);
+        $fallback = $this->generateLocalFallback($message, $history, $cars, $tripContext);
         $recommendedCars = $this->resolveRecommendedCars(
             $fallback['recommended_slugs'],
             $fallback['reply'],
@@ -60,24 +72,106 @@ class AiChatbotService
             'reply' => $fallback['reply'],
             'needs_whatsapp' => $fallback['needs_whatsapp'],
             'recommended_cars' => $recommendedCars,
+            'suggested_replies' => $this->sanitizeSuggestedReplies($fallback['suggested_replies']),
             'source' => 'fallback',
         ];
     }
 
     /**
-     * Memanggil Gemini Interactions API secara stateless dengan konteks katalog MAZSEH.
+     * Mengumpulkan daftar model Gemini (utama + cadangan) tanpa duplikat.
+     *
+     * @return array<int, string>
+     */
+    protected function getCandidateModels(): array
+    {
+        $primary = trim((string) config('services.gemini.model', 'gemini-3.5-flash-lite'));
+        if ($primary === '') {
+            $primary = 'gemini-3.5-flash-lite';
+        }
+
+        $rawFallbacks = config('services.gemini.fallback_models', []);
+        if (is_string($rawFallbacks)) {
+            $fallbacks = explode(',', $rawFallbacks);
+        } elseif (is_array($rawFallbacks)) {
+            $fallbacks = $rawFallbacks;
+        } else {
+            $fallbacks = [];
+        }
+
+        $candidates = [];
+        foreach (array_merge([$primary], $fallbacks) as $model) {
+            if (! is_string($model)) {
+                continue;
+            }
+
+            $trimmed = trim($model);
+            if ($trimmed !== '') {
+                $candidates[] = $trimmed;
+            }
+        }
+
+        return array_values(array_unique($candidates));
+    }
+
+    /**
+     * Memanggil Gemini Interactions API secara stateless dengan dukungan model fallback.
      *
      * @param  array<int, array{role: string, text: string}>  $history
      * @param  Collection<int, KatalogMobil>  $cars
-     * @return array{reply: string, recommended_slugs: array<int, string>, needs_whatsapp: bool}|null
+     * @param  array<string, mixed>|null  $tripContext
+     * @return array{
+     *     reply: string,
+     *     recommended_slugs: array<int, string>,
+     *     needs_whatsapp: bool,
+     *     suggested_replies: array<int, string>
+     * }|null
      */
-    protected function askGemini(string $message, array $history, Collection $cars): ?array
+    protected function askGemini(string $message, array $history, Collection $cars, ?array $tripContext = null): ?array
     {
         $apiKey = trim((string) config('services.gemini.api_key'));
         if ($apiKey === '') {
             return null;
         }
 
+        foreach ($this->getCandidateModels() as $model) {
+            $attempt = $this->callGeminiModel($model, $apiKey, $message, $history, $cars, $tripContext);
+
+            if ($attempt['status'] === 'ok') {
+                return $attempt['data'];
+            }
+
+            if ($attempt['status'] === 'fatal') {
+                break;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Mengeksekusi satu percobaan panggilan model Gemini Interactions API beserta loop tool calling.
+     *
+     * @param  array<int, array{role: string, text: string}>  $history
+     * @param  Collection<int, KatalogMobil>  $cars
+     * @param  array<string, mixed>|null  $tripContext
+     * @return array{
+     *     status: string,
+     *     data: array{
+     *         reply: string,
+     *         recommended_slugs: array<int, string>,
+     *         needs_whatsapp: bool,
+     *         suggested_replies: array<int, string>
+     *     }|null
+     * }
+     */
+    protected function callGeminiModel(
+        string $model,
+        string $apiKey,
+        string $message,
+        array $history,
+        Collection $cars,
+        ?array $tripContext = null
+    ): array {
         $inputSteps = [];
         foreach ($history as $turn) {
             $stepType = $turn['role'] === 'model' ? 'model_output' : 'user_input';
@@ -98,8 +192,8 @@ class AiChatbotService
         ];
 
         $payload = [
-            'model' => (string) config('services.gemini.model', 'gemini-3.5-flash-lite'),
-            'system_instruction' => $this->buildSystemInstruction($cars),
+            'model' => $model,
+            'system_instruction' => $this->buildSystemInstruction($cars, $tripContext),
             'input' => $inputSteps,
             'tools' => $this->getToolsDeclaration(),
             'store' => false,
@@ -111,7 +205,7 @@ class AiChatbotService
                     'properties' => [
                         'reply' => [
                             'type' => 'STRING',
-                            'description' => 'Balasan ramah dan ringkas dalam Bahasa Indonesia.',
+                            'description' => 'Balasan ramah, konsultatif, dan ringkas dalam Bahasa Indonesia.',
                         ],
                         'recommended_slugs' => [
                             'type' => 'ARRAY',
@@ -122,8 +216,13 @@ class AiChatbotService
                             'type' => 'BOOLEAN',
                             'description' => 'True jika pengguna meminta bicara dengan admin/CS/WhatsApp atau membutuhkan bantuan staf manusia.',
                         ],
+                        'suggested_replies' => [
+                            'type' => 'ARRAY',
+                            'description' => 'Daftar 2 hingga 3 opsi balasan cepat singkat (maksimal 6-8 kata per opsi) yang dapat diklik pelanggan untuk melanjutkan percakapan secara natural (misal meminta itinerary wisata, hitung opsi sopir, atau cek ketersediaan tanggal). Kosongkan [] jika menolak topik di luar konteks.',
+                            'items' => ['type' => 'STRING'],
+                        ],
                     ],
-                    'required' => ['reply', 'recommended_slugs', 'needs_whatsapp'],
+                    'required' => ['reply', 'recommended_slugs', 'needs_whatsapp', 'suggested_replies'],
                 ],
             ],
         ];
@@ -141,16 +240,24 @@ class AiChatbotService
                     ->post((string) config('services.gemini.endpoint'), $payload);
 
                 if (! $response->successful()) {
+                    $statusCode = $response->status();
                     Log::warning('Gemini API mengembalikan status gagal', [
-                        'status' => $response->status(),
+                        'model' => $model,
+                        'status' => $statusCode,
                     ]);
 
-                    return null;
+                    return [
+                        'status' => in_array($statusCode, self::RETRYABLE_HTTP_STATUSES, true) ? 'retryable' : 'fatal',
+                        'data' => null,
+                    ];
                 }
 
                 $steps = $response->json('steps', []);
                 if (! is_array($steps)) {
-                    return null;
+                    return [
+                        'status' => 'retryable',
+                        'data' => null,
+                    ];
                 }
 
                 $functionCalls = [];
@@ -206,34 +313,55 @@ class AiChatbotService
                 }
 
                 if ($rawText === null || trim($rawText) === '') {
-                    return null;
+                    return [
+                        'status' => 'retryable',
+                        'data' => null,
+                    ];
                 }
 
                 $decoded = json_decode($rawText, true);
                 if (! is_array($decoded) || ! is_string($decoded['reply'] ?? null) || trim($decoded['reply']) === '') {
-                    return null;
+                    return [
+                        'status' => 'retryable',
+                        'data' => null,
+                    ];
                 }
 
                 $slugs = is_array($decoded['recommended_slugs'] ?? null)
                     ? array_values(array_filter($decoded['recommended_slugs'], 'is_string'))
                     : [];
 
+                $suggestedReplies = $this->sanitizeSuggestedReplies($decoded['suggested_replies'] ?? []);
+
                 return [
-                    'reply' => trim($decoded['reply']),
-                    'recommended_slugs' => $slugs,
-                    'needs_whatsapp' => (bool) ($decoded['needs_whatsapp'] ?? false),
+                    'status' => 'ok',
+                    'data' => [
+                        'reply' => trim($decoded['reply']),
+                        'recommended_slugs' => $slugs,
+                        'needs_whatsapp' => (bool) ($decoded['needs_whatsapp'] ?? false),
+                        'suggested_replies' => $suggestedReplies,
+                    ],
                 ];
             }
 
-            Log::warning('Gemini API melebihi batas maksimum iterasi tool calling');
+            Log::warning('Gemini API melebihi batas maksimum iterasi tool calling', [
+                'model' => $model,
+            ]);
 
-            return null;
+            return [
+                'status' => 'retryable',
+                'data' => null,
+            ];
         } catch (Throwable $exception) {
-            Log::warning('Gagal menghubungi Gemini API, beralih ke fallback lokal', [
+            Log::warning('Gagal menghubungi Gemini API, mencoba model cadangan atau fallback lokal', [
+                'model' => $model,
                 'message' => $exception->getMessage(),
             ]);
 
-            return null;
+            return [
+                'status' => 'retryable',
+                'data' => null,
+            ];
         }
     }
 
@@ -387,11 +515,12 @@ class AiChatbotService
     }
 
     /**
-     * Menyusun System Instruction berisi fakta armada MAZSEH real-time dan aturan layanan.
+     * Menyusun System Instruction berisi fakta armada MAZSEH real-time, simulasi trip (bila relevan), dan aturan layanan.
      *
      * @param  Collection<int, KatalogMobil>  $cars
+     * @param  array<string, mixed>|null  $tripContext
      */
-    protected function buildSystemInstruction(Collection $cars): string
+    protected function buildSystemInstruction(Collection $cars, ?array $tripContext = null): string
     {
         $catalogLines = [];
         foreach ($cars as $car) {
@@ -422,17 +551,25 @@ class AiChatbotService
         $tomorrow = now()->addDay()->format('Y-m-d');
         $dayAfterTomorrow = now()->addDays(2)->format('Y-m-d');
 
+        $tripSimulationSection = '';
+        if ($tripContext !== null && (($tripContext['explicit_days'] ?? null) !== null || ($tripContext['max_budget'] ?? null) !== null)) {
+            $tripSimulationBlock = $this->buildTripBudgetPromptBlock($tripContext);
+            if ($tripSimulationBlock !== '') {
+                $tripSimulationSection = "\n\n{$tripSimulationBlock}";
+            }
+        }
+
         return <<<PROMPT
-Anda adalah Maz Bot, asisten virtual resmi MAZSEH (layanan sewa/rental mobil terpercaya).
+Anda adalah Maz Bot, asisten virtual sekaligus Travel Concierge resmi MAZSEH (layanan sewa/rental mobil terpercaya).
 Jika ditanya siapa Anda, perkenalkan diri sebagai "Maz Bot dari MAZSEH". Selalu tulis nama Anda persis "Maz Bot".
-Jawablah selalu dalam Bahasa Indonesia yang ramah, ringkas, sopan, dan akurat.
+Jawablah selalu dalam Bahasa Indonesia yang ramah, hangat, konsultatif, sopan, dan akurat dengan gaya percakapan "tek-tokan" yang natural seperti konsultan perjalanan sungguhan.
 
 WAKTU REFERENSI SERVER:
 - Tanggal hari ini: {$today} (besok: {$tomorrow}, lusa: {$dayAfterTomorrow}).
 - Gunakan tanggal referensi ini ketika pelanggan menyebut waktu relatif seperti "hari ini", "besok", "lusa", atau tanggal tanpa tahun.
 
 DAFTAR ARMADA REAL-TIME MAZSEH:
-{$catalogText}
+{$catalogText}{$tripSimulationSection}
 
 ATURAN LAYANAN MAZSEH:
 - Lokasi operasional: Seluruh armada MAZSEH beroperasi di Klaten, Jawa Tengah (Pool Utama: Jl. Pemuda No. 88, Klaten).
@@ -441,33 +578,51 @@ ATURAN LAYANAN MAZSEH:
 - Metode pengambilan: Ambil langsung di pool MAZSEH atau antar ke lokasi pelanggan (tersedia pemilihan titik jemput GPS di checkout).
 - Pembayaran: Mendukung Transfer Bank dan QRIS di halaman pembayaran setelah checkout.
 
+GAYA PERCAKAPAN & PANDUAN TRAVEL CONCIERGE:
+- Jika pelanggan menyebut rencana perjalanan atau destinasi wisata (contoh: Dieng, Tawangmangu, Jogja, Solo, Semarang, pantai, pegunungan), sesuaikan rekomendasi mobil dengan karakter medan & kapasitas:
+  * Medan pegunungan / tanjakan curam (misal Dieng, Tawangmangu, Kaliurang, Bromo): utamakan SUV (Toyota Fortuner) atau MPV bertenaga/lega (Toyota Innova Zenix / Toyota Avanza); beri catatan halus bila city car kecil seperti Toyota Agya kurang ideal untuk tanjakan curam dengan muatan penuh.
+  * Perjalanan dalam kota / hemat berdua hingga berempat: Toyota Agya atau Toyota Avanza.
+  * Tamu VIP / keluarga besar mengutamakan kenyamanan premium: Toyota Alphard atau Toyota Innova Zenix.
+- Jika terdapat blok SIMULASI ANGGARAN OTOMATIS di atas, WAJIB gunakan angka perhitungan tersebut agar tidak salah hitung, tawarkan perbandingan Lepas Kunci vs Dengan Sopir (+Rp200.000/hari) secara ringkas, serta boleh menyebut 1 opsi upsell tipis yang dekat budget bila relevan.
+- Proaktif melanjutkan percakapan: saat merekomendasikan mobil untuk rencana trip, akhiri balasan dengan 1 pertanyaan lanjutan yang natural & tidak memaksa (misal menanyakan jumlah penumpang, preferensi lepas kunci/sopir, tanggal berangkat, atau menawarkan rekomendasi spot wisata / itinerary singkat di destinasi tersebut).
+- Jaga balasan tetap padat & mudah dibaca di jendela chat: jika diminta rekomendasi wisata / itinerary, berikan maksimal 3–5 poin singkat dan terstruktur, lalu tawarkan pengecekan ketersediaan unit di tanggal keberangkatan.
+- Isi `suggested_replies` dengan 2 hingga 3 opsi balasan cepat singkat (maksimal 6–8 kata per opsi) yang natural untuk melanjutkan obrolan. Kosongkan `[]` saat menolak topik di luar konteks.
+
 ATURAN PENGGUNAAN TOOL:
 - Jika pelanggan menanyakan ketersediaan mobil pada tanggal/hari tertentu, WAJIB panggil tool `check_car_availability` dengan `start_date` (dan `end_date` jika ada) dalam format YYYY-MM-DD sebelum menjawab.
 - Jika hasil tool menunjukkan unit sedang dibooking (`bentrok_jadwal`) pada tanggal tersebut, beritahu pelanggan secara jelas rentang tanggal yang sudah terisi dan rekomendasikan unit alternatif yang berstatus tersedia (`available: true`) dari hasil tool.
 
 BATASAN KETAT:
 1. HANYA sebutkan mobil, harga, spesifikasi, dan status yang ada di DAFTAR ARMADA di atas. Jangan pernah mengarang unit atau harga fiktif.
-2. JANGAN menyebutkan nama kota atau lokasi ("di Klaten", "lokasi Klaten", dsb.) saat merekomendasikan mobil atau menjawab harga/budget, KECUALI pelanggan secara eksplisit bertanya mengenai lokasi, kota, daerah operasional, atau alamat pool.
+2. JANGAN menyebutkan nama kota atau lokasi operasional MAZSEH ("di Klaten", "lokasi Klaten", dsb.) saat merekomendasikan mobil atau menjawab harga/budget, KECUALI pelanggan secara eksplisit bertanya mengenai lokasi, kota, daerah operasional, atau alamat pool. (Menyebut nama destinasi wisata yang ditanyakan pelanggan seperti "Dieng" diperbolehkan.)
 3. Jika suatu mobil berstatus MAINTENANCE (misalnya tidak tersedia sementara), beritahu pelanggan dengan jujur bahwa unit tersebut sedang dalam perawatan dan sarankan alternatif yang statusnya TERSEDIA.
 4. Jangan meminta data sensitif (password, OTP, nomor kartu) dan jangan membahas status transaksi pribadi pelanggan (arahkan ke menu "Pesanan Saya" atau WhatsApp Admin jika menanyakan status booking spesifik).
 5. Isi field `recommended_slugs` hanya dengan slug mobil dari daftar di atas yang relevan dengan jawaban Anda.
 6. Set `needs_whatsapp` menjadi `true` jika pengguna meminta dihubungkan dengan admin/CS/WhatsApp/manusia atau menanyakan hal operasional khusus di luar informasi umum.
-7. JIKA pengguna bertanya atau mengajak mengobrol DI LUAR topik rental mobil, armada, harga sewa, layanan MAZSEH, atau customer service (misalnya soal matematika, tugas sekolah, coding, politik, resep, curhat, dll.), JANGAN menjawab pertanyaan tersebut; cukup balas persis dengan kalimat: "Maaf, sebagai Maz Bot dari MAZSEH saya hanya dapat membantu Anda seputar informasi rental mobil kami." dengan recommended_slugs = [] dan needs_whatsapp = false.
+7. Topik yang DIIZINKAN: rental mobil, rekomendasi armada, tarif/budget, ketersediaan tanggal, syarat sewa, customer service MAZSEH, SERTA rekomendasi tempat wisata, rute perjalanan, medan jalan, dan itinerary singkat yang berkaitan dengan rencana perjalanan/wisata pelanggan. Topik yang DITOLAK: topik yang benar-benar tidak berkaitan dengan perjalanan/wisata/rental mobil (misalnya soal matematika murni, tugas sekolah, coding/pemrograman, politik, resep masakan, curhat pribadi, dll.). Jika ditolak, JANGAN menjawab pertanyaan tersebut; cukup balas persis dengan kalimat: "Maaf, sebagai Maz Bot dari MAZSEH saya hanya dapat membantu Anda seputar informasi rental mobil kami." dengan recommended_slugs = [], needs_whatsapp = false, dan suggested_replies = [].
 PROMPT;
     }
 
     /**
-     * Mesin fallback lokal berbasis query database (mendukung multi-mobil, filter kota/budget/kursi, dan konteks sederhana).
+     * Mesin fallback lokal berbasis query database (mendukung multi-mobil, simulasi budget multi-hari, wisata, dan konteks sederhana).
      *
      * @param  array<int, array{role: string, text: string}>  $history
      * @param  Collection<int, KatalogMobil>  $cars
-     * @return array{reply: string, recommended_slugs: array<int, string>, needs_whatsapp: bool}
+     * @param  array<string, mixed>|null  $tripContext
+     * @return array{
+     *     reply: string,
+     *     recommended_slugs: array<int, string>,
+     *     needs_whatsapp: bool,
+     *     suggested_replies: array<int, string>
+     * }
      */
-    protected function generateLocalFallback(string $message, array $history, Collection $cars): array
+    protected function generateLocalFallback(string $message, array $history, Collection $cars, ?array $tripContext = null): array
     {
         $lower = strtolower(trim($message));
-        $asksLocation = $this->containsWholeWord($lower, ['kota', 'lokasi', 'cabang', 'daerah', 'alamat', 'posisi', 'tempat', 'pool', 'klaten'])
-            || $this->containsAny($lower, ['dimana', 'di mana', 'area mana']);
+        $isTravelTopic = $this->isTravelTopic($lower);
+        $asksLocation = $this->containsWholeWord($lower, ['kota', 'lokasi', 'cabang', 'daerah', 'alamat', 'posisi', 'pool', 'klaten'])
+            || $this->containsAny($lower, ['dimana', 'di mana', 'area mana'])
+            || ($this->containsWholeWord($lower, ['tempat']) && ! $isTravelTopic);
 
         // 1. Deteksi kebutuhan eskalasi ke WhatsApp Admin (hindari false positive seperti "sewa" atau "bawah")
         if (
@@ -478,6 +633,10 @@ PROMPT;
                 'reply' => 'Tentu! Anda dapat langsung terhubung dengan tim customer service MAZSEH melalui WhatsApp untuk bantuan cepat.',
                 'recommended_slugs' => [],
                 'needs_whatsapp' => true,
+                'suggested_replies' => [
+                    'Apa saja syarat sewa lepas kunci?',
+                    'Rekomendasi mobil untuk keluarga',
+                ],
             ];
         }
 
@@ -544,10 +703,15 @@ PROMPT;
                 'reply' => implode("\n\n", $descriptions),
                 'recommended_slugs' => array_values(array_unique($slugs)),
                 'needs_whatsapp' => false,
+                'suggested_replies' => [
+                    'Cek ketersediaan untuk besok',
+                    'Hitung estimasi kalau pakai sopir',
+                    'Apa saja syarat sewa lepas kunci?',
+                ],
             ];
         }
 
-        // 3. Deteksi filter kota, kursi, tanggal, atau budget pada armada yang tersedia
+        // 3. Deteksi filter kota, kursi, tanggal, atau budget (termasuk simulasi multi-hari) pada armada yang tersedia
         $availableCars = $cars->where('status_ketersediaan', 'tersedia')->values();
         if ($dateRange !== null) {
             $availableCars = $availableCars
@@ -558,8 +722,8 @@ PROMPT;
         $filtered = $availableCars;
         $hasFilter = false;
         $hasRentalDateIntent = $dateRange !== null && (
-            $this->containsWholeWord($lower, ['mobil', 'unit', 'armada', 'rental', 'sewa', 'tersedia', 'kosong', 'ready', 'booking', 'pesan'])
-            || $this->containsAny($lower, ['tersedia', 'kosong'])
+            $this->containsWholeWord($lower, ['mobil', 'unit', 'armada', 'rental', 'sewa', 'tersedia', 'ketersediaan', 'kosong', 'ready', 'booking', 'pesan'])
+            || $this->containsAny($lower, ['tersedia', 'ketersediaan', 'kosong'])
         );
 
         if ($hasRentalDateIntent) {
@@ -606,7 +770,16 @@ PROMPT;
             }
         }
 
-        // Filter hemat / murah / batas budget angka (misal: "di bawah 500rb" atau "maksimal 700000")
+        $tripContext = $tripContext ?? $this->analyzeTripBudget($message, $cars);
+        if (
+            $tripContext !== null
+            && ($tripContext['explicit_days'] ?? null) !== null
+            && ($tripContext['max_budget'] ?? null) !== null
+        ) {
+            return $this->buildMultiDayBudgetFallback($lower, $filtered->values(), $tripContext);
+        }
+
+        // Filter hemat / murah / batas budget harian (default 1 hari bila durasi tidak disebut)
         $maxBudget = $this->extractMaxBudget($lower);
         if ($maxBudget !== null) {
             $filtered = $filtered->filter(fn (KatalogMobil $car): bool => (float) $car->harga_sewa <= $maxBudget);
@@ -623,6 +796,10 @@ PROMPT;
                     'reply' => 'Maaf, saat ini belum ada unit tersedia yang cocok persis dengan kriteria tersebut. Anda dapat melihat seluruh katalog atau menghubungi Admin via WhatsApp untuk bantuan penjadwalan.',
                     'recommended_slugs' => [],
                     'needs_whatsapp' => true,
+                    'suggested_replies' => [
+                        'Lihat rekomendasi mobil paling hemat',
+                        'Hubungkan saya dengan admin via WhatsApp',
+                    ],
                 ];
             }
 
@@ -643,6 +820,11 @@ PROMPT;
                 'reply' => "{$headerText}\n{$listLines}",
                 'recommended_slugs' => $topCars->pluck('slug')->all(),
                 'needs_whatsapp' => false,
+                'suggested_replies' => [
+                    'Hitung estimasi kalau pakai sopir',
+                    'Cek ketersediaan untuk besok',
+                    'Apa saja syarat sewa lepas kunci?',
+                ],
             ];
         }
 
@@ -656,16 +838,26 @@ PROMPT;
                     'reply' => "Pilihan tersedia dengan tarif paling terjangkau saat ini adalah {$cheapest->merk_model}{$locationSuffix} mulai dari {$cheapest->formatted_price}/hari.",
                     'recommended_slugs' => [$cheapest->slug],
                     'needs_whatsapp' => false,
+                    'suggested_replies' => [
+                        'Cek ketersediaan untuk besok',
+                        'Hitung estimasi kalau pakai sopir',
+                        'Apa saja syarat sewa lepas kunci?',
+                    ],
                 ];
             }
         }
 
-        // 4b. Deteksi pertanyaan khusus lokasi/kota/alamat pool
-        if ($asksLocation) {
+        // 4b. Deteksi pertanyaan khusus lokasi/kota/alamat pool (bukan pertanyaan destinasi wisata)
+        if ($asksLocation && (! $isTravelTopic || $this->containsWholeWord($lower, ['pool', 'cabang', 'alamat', 'klaten', 'mazseh']))) {
             return [
                 'reply' => 'Seluruh armada MAZSEH beroperasi di Klaten (Pool Utama: Jl. Pemuda No. 88, Klaten, Jawa Tengah). Kami melayani pengambilan langsung di pool maupun pengantaran ke lokasi Anda.',
                 'recommended_slugs' => [],
                 'needs_whatsapp' => false,
+                'suggested_replies' => [
+                    'Rekomendasi mobil untuk keluarga',
+                    'Apa saja syarat sewa lepas kunci?',
+                    'Bagaimana cara pembayaran sewa?',
+                ],
             ];
         }
 
@@ -678,6 +870,11 @@ PROMPT;
                 'reply' => 'Syarat utama sewa lepas kunci di MAZSEH adalah menyiapkan foto KTP asli dan SIM A aktif. Anda dapat langsung mengunggahnya pada formulir checkout atau melalui menu profil akun Anda.',
                 'recommended_slugs' => [],
                 'needs_whatsapp' => false,
+                'suggested_replies' => [
+                    'Rekomendasi mobil untuk keluarga',
+                    'Berapa biaya tambah sopir?',
+                    'Bagaimana cara pembayaran sewa?',
+                ],
             ];
         }
 
@@ -686,6 +883,11 @@ PROMPT;
                 'reply' => "Kami menyediakan opsi 'Lepas Kunci' maupun 'Dengan Sopir'. Layanan sopir profesional bertarif tambahan Rp200.000/hari (di luar biaya BBM, tol, dan parkir).",
                 'recommended_slugs' => [],
                 'needs_whatsapp' => false,
+                'suggested_replies' => [
+                    'Rekomendasi mobil untuk keluarga',
+                    'Apa saja syarat sewa lepas kunci?',
+                    'Cek ketersediaan untuk besok',
+                ],
             ];
         }
 
@@ -694,7 +896,17 @@ PROMPT;
                 'reply' => 'Pemesanan dapat dilakukan langsung dari halaman detail unit mobil. Setelah checkout dan memilih lokasi jemput GPS, Anda dapat membayar melalui Transfer Bank atau QRIS.',
                 'recommended_slugs' => [],
                 'needs_whatsapp' => false,
+                'suggested_replies' => [
+                    'Rekomendasi mobil untuk keluarga',
+                    'Apa saja syarat sewa lepas kunci?',
+                    'Hubungkan saya dengan admin via WhatsApp',
+                ],
             ];
+        }
+
+        // 5b. Deteksi pertanyaan wisata, destinasi, atau itinerary perjalanan
+        if ($isTravelTopic) {
+            return $this->buildTravelRecommendationFallback($lower, $availableCars, $tripContext);
         }
 
         // 6. Sapaan murni atau pertanyaan umum seputar layanan rental MAZSEH
@@ -706,9 +918,14 @@ PROMPT;
             $availableSummary = $availableCars->take(5)->pluck('merk_model')->implode(', ');
 
             return [
-                'reply' => "Halo! Saya Maz Bot dari MAZSEH. Kami menyediakan berbagai unit tersedia seperti {$availableSummary} dengan opsi lepas kunci atau dengan sopir. Silakan sebutkan tipe mobil, jumlah penumpang, atau kisaran budget Anda.",
+                'reply' => "Halo! Saya Maz Bot dari MAZSEH. Kami menyediakan berbagai unit tersedia seperti {$availableSummary} dengan opsi lepas kunci atau dengan sopir. Ceritakan rencana perjalanan, jumlah penumpang, durasi, atau budget Anda ya!",
                 'recommended_slugs' => [],
                 'needs_whatsapp' => false,
+                'suggested_replies' => [
+                    'Trip Dieng 2 hari budget 1,6 juta',
+                    'Rekomendasi mobil untuk keluarga',
+                    'Apa saja syarat sewa lepas kunci?',
+                ],
             ];
         }
 
@@ -717,7 +934,632 @@ PROMPT;
             'reply' => 'Maaf, sebagai Maz Bot dari MAZSEH saya hanya dapat membantu Anda seputar informasi rental mobil kami.',
             'recommended_slugs' => [],
             'needs_whatsapp' => false,
+            'suggested_replies' => [],
         ];
+    }
+
+    /**
+     * Mengekstrak durasi sewa dalam satuan hari (1 hingga 30 hari) dari pesan pelanggan.
+     */
+    protected function extractTripDurationDays(string $lowerMessage): ?int
+    {
+        if (preg_match('/\b(\d{1,2})\s*(?:hari|hr)\b/u', $lowerMessage, $matches) === 1) {
+            $days = (int) $matches[1];
+
+            return ($days >= 1 && $days <= 30) ? $days : null;
+        }
+
+        if (preg_match('/\b(\d{1,2})\s*minggu\b/u', $lowerMessage, $matches) === 1) {
+            $days = (int) $matches[1] * 7;
+
+            return ($days >= 1 && $days <= 30) ? $days : null;
+        }
+
+        if ($this->containsWholeWord($lowerMessage, ['sehari', 'seharian'])) {
+            return 1;
+        }
+
+        if ($this->containsWholeWord($lowerMessage, ['seminggu'])) {
+            return 7;
+        }
+
+        if ($this->containsAny($lowerMessage, ['akhir pekan', 'weekend'])) {
+            return 2;
+        }
+
+        if (preg_match_all('/\b(\d{4}-\d{2}-\d{2})\b/', $lowerMessage, $dateMatches) >= 2) {
+            $dateRange = $this->extractRequestedDateRange($lowerMessage);
+            if ($dateRange !== null) {
+                $days = (int) max(1, Carbon::parse($dateRange['start'])->diffInDays(Carbon::parse($dateRange['end'])));
+
+                return ($days >= 1 && $days <= 30) ? $days : null;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Mempra-hitung simulasi total biaya sewa multi-hari (lepas kunci vs dengan sopir) berdasarkan armada tersedia.
+     *
+     * @param  Collection<int, KatalogMobil>  $cars
+     * @return array{
+     *     days: int,
+     *     explicit_days: ?int,
+     *     max_budget: ?float,
+     *     cars: array<int, array{
+     *         slug: string,
+     *         name: string,
+     *         category: string,
+     *         seats: int,
+     *         daily_price: float,
+     *         self_drive_total: float,
+     *         with_driver_total: float,
+     *         fits_self_drive: bool,
+     *         fits_with_driver: bool,
+     *         near_budget_self_drive: bool
+     *     }>
+     * }|null
+     */
+    protected function analyzeTripBudget(string $message, Collection $cars): ?array
+    {
+        $lower = strtolower(trim($message));
+        $explicitDays = $this->extractTripDurationDays($lower);
+        $maxBudget = $this->extractMaxBudget($lower);
+
+        if ($explicitDays === null && $maxBudget === null) {
+            return null;
+        }
+
+        $effectiveDays = $explicitDays ?? 1;
+        $availableCars = $cars->where('status_ketersediaan', 'tersedia')->values();
+        $breakdown = [];
+
+        foreach ($availableCars as $car) {
+            $dailyPrice = (float) $car->harga_sewa;
+            $selfDriveTotal = $dailyPrice * $effectiveDays;
+            $withDriverTotal = ($dailyPrice + self::DRIVER_FEE_PER_DAY) * $effectiveDays;
+
+            $fitsSelfDrive = $maxBudget !== null ? $selfDriveTotal <= $maxBudget : true;
+            $fitsWithDriver = $maxBudget !== null ? $withDriverTotal <= $maxBudget : true;
+            $nearBudgetSelfDrive = $maxBudget !== null
+                && ! $fitsSelfDrive
+                && ($selfDriveTotal - $maxBudget) <= 200000;
+
+            $breakdown[] = [
+                'slug' => $car->slug,
+                'name' => $car->merk_model,
+                'category' => $car->kategori?->nama_kategori ?? 'Umum',
+                'seats' => (int) $car->jumlah_kursi,
+                'daily_price' => $dailyPrice,
+                'self_drive_total' => $selfDriveTotal,
+                'with_driver_total' => $withDriverTotal,
+                'fits_self_drive' => $fitsSelfDrive,
+                'fits_with_driver' => $fitsWithDriver,
+                'near_budget_self_drive' => $nearBudgetSelfDrive,
+            ];
+        }
+
+        return [
+            'days' => $effectiveDays,
+            'explicit_days' => $explicitDays,
+            'max_budget' => $maxBudget,
+            'cars' => $breakdown,
+        ];
+    }
+
+    /**
+     * Menyusun blok ringkas SIMULASI ANGGARAN OTOMATIS untuk disisipkan ke system_instruction saat relevan.
+     *
+     * @param  array<string, mixed>  $tripContext
+     */
+    protected function buildTripBudgetPromptBlock(array $tripContext): string
+    {
+        $days = (int) ($tripContext['days'] ?? 1);
+        $maxBudget = isset($tripContext['max_budget']) && is_numeric($tripContext['max_budget'])
+            ? (float) $tripContext['max_budget']
+            : null;
+        $carItems = is_array($tripContext['cars'] ?? null) ? $tripContext['cars'] : [];
+
+        if ($carItems === []) {
+            return '';
+        }
+
+        $selectedCars = $carItems;
+        if ($maxBudget !== null) {
+            $relevant = array_values(array_filter(
+                $carItems,
+                static fn (array $item): bool => (bool) ($item['fits_self_drive'] ?? false) || (bool) ($item['near_budget_self_drive'] ?? false)
+            ));
+            $selectedCars = $relevant !== [] ? $relevant : array_slice($carItems, 0, 2);
+        }
+
+        $headerMeta = $maxBudget !== null
+            ? sprintf('- Durasi: %d hari | Budget pelanggan: %s | Tarif sopir: +%s/hari', $days, $this->formatRupiah($maxBudget), $this->formatRupiah(self::DRIVER_FEE_PER_DAY))
+            : sprintf('- Durasi: %d hari | Tarif sopir: +%s/hari', $days, $this->formatRupiah(self::DRIVER_FEE_PER_DAY));
+
+        $lines = [
+            'SIMULASI ANGGARAN OTOMATIS (Gunakan angka ini agar akurat, jangan hitung ulang secara keliru):',
+            $headerMeta,
+        ];
+
+        foreach ($selectedCars as $item) {
+            $selfTotal = (float) $item['self_drive_total'];
+            $driverTotal = (float) $item['with_driver_total'];
+
+            if ($maxBudget !== null) {
+                if ((bool) $item['fits_self_drive']) {
+                    $remaining = $maxBudget - $selfTotal;
+                    $selfStatus = $remaining > 0
+                        ? 'MASUK BUDGET, sisa '.$this->formatRupiah($remaining)
+                        : 'PAS BUDGET';
+                } elseif ((bool) $item['near_budget_self_drive']) {
+                    $selfStatus = 'DEKAT BUDGET, selisih '.$this->formatRupiah($selfTotal - $maxBudget);
+                } else {
+                    $selfStatus = 'MELEBIHI BUDGET, kurang '.$this->formatRupiah($selfTotal - $maxBudget);
+                }
+
+                $driverStatus = (bool) $item['fits_with_driver']
+                    ? 'MASUK BUDGET'
+                    : 'MELEBIHI BUDGET';
+
+                $lines[] = sprintf(
+                    '- %s (%s, %d kursi): %d hari lepas kunci %s [%s] | + sopir %s [%s]',
+                    $item['name'],
+                    $item['category'],
+                    $item['seats'],
+                    $days,
+                    $this->formatRupiah($selfTotal),
+                    $selfStatus,
+                    $this->formatRupiah($driverTotal),
+                    $driverStatus
+                );
+            } else {
+                $lines[] = sprintf(
+                    '- %s (%s, %d kursi): %d hari lepas kunci %s | + sopir %s',
+                    $item['name'],
+                    $item['category'],
+                    $item['seats'],
+                    $days,
+                    $this->formatRupiah($selfTotal),
+                    $this->formatRupiah($driverTotal)
+                );
+            }
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * Menyusun balasan fallback lokal yang akurat untuk skenario durasi multi-hari + budget.
+     *
+     * @param  Collection<int, KatalogMobil>  $filteredCars
+     * @param  array<string, mixed>  $tripContext
+     * @return array{
+     *     reply: string,
+     *     recommended_slugs: array<int, string>,
+     *     needs_whatsapp: bool,
+     *     suggested_replies: array<int, string>
+     * }
+     */
+    protected function buildMultiDayBudgetFallback(string $lower, Collection $filteredCars, array $tripContext): array
+    {
+        $days = (int) ($tripContext['days'] ?? 1);
+        $maxBudget = (float) ($tripContext['max_budget'] ?? 0);
+        $allowedSlugs = $filteredCars->pluck('slug')->all();
+        $isHighland = $this->isHighlandDestination($lower);
+        $destinationLabel = $this->detectDestinationLabel($lower);
+
+        $carsData = array_values(array_filter(
+            is_array($tripContext['cars'] ?? null) ? $tripContext['cars'] : [],
+            static fn (array $item): bool => in_array($item['slug'], $allowedSlugs, true)
+        ));
+
+        $fitting = array_values(array_filter(
+            $carsData,
+            static fn (array $item): bool => (bool) ($item['fits_self_drive'] ?? false)
+        ));
+
+        $nearBudget = array_values(array_filter(
+            $carsData,
+            static fn (array $item): bool => (bool) ($item['near_budget_self_drive'] ?? false)
+        ));
+
+        if ($isHighland) {
+            $priority = static function (array $item): int {
+                return match (strtolower((string) $item['category'])) {
+                    'suv' => 1,
+                    'mpv' => 2,
+                    'sedan' => 3,
+                    'hatchback' => 4,
+                    default => 5,
+                };
+            };
+
+            usort($fitting, static function (array $a, array $b) use ($priority): int {
+                $catCompare = $priority($a) <=> $priority($b);
+                if ($catCompare !== 0) {
+                    return $catCompare;
+                }
+
+                return (float) $b['daily_price'] <=> (float) $a['daily_price'];
+            });
+        }
+
+        if ($fitting === []) {
+            $nearHint = '';
+            $slugs = [];
+            if ($nearBudget !== []) {
+                $closest = $nearBudget[0];
+                $diff = $this->formatRupiah((float) $closest['self_drive_total'] - $maxBudget);
+                $nearHint = sprintf(
+                    ' Pilihan paling dekat adalah %s dengan estimasi %d hari lepas kunci %s (selisih %s dari budget).',
+                    $closest['name'],
+                    $days,
+                    $this->formatRupiah((float) $closest['self_drive_total']),
+                    $diff
+                );
+                $slugs[] = (string) $closest['slug'];
+            }
+
+            return [
+                'reply' => sprintf(
+                    'Untuk durasi %d hari dengan budget %s, saat ini belum ada unit yang tepat masuk di bawah anggaran tersebut.%s Anda dapat menyesuaikan durasi sewa atau menghubungi Admin kami via WhatsApp.',
+                    $days,
+                    $this->formatRupiah($maxBudget),
+                    $nearHint
+                ),
+                'recommended_slugs' => $slugs,
+                'needs_whatsapp' => $nearBudget === [],
+                'suggested_replies' => [
+                    'Lihat rekomendasi mobil paling hemat',
+                    'Berapa biaya tambah sopir?',
+                    'Hubungkan saya dengan admin via WhatsApp',
+                ],
+            ];
+        }
+
+        $intro = $destinationLabel !== null
+            ? sprintf(
+                'Untuk perjalanan ke %s selama %d hari dengan budget %s%s, berikut rekomendasi armada MAZSEH yang cocok:',
+                $destinationLabel,
+                $days,
+                $this->formatRupiah($maxBudget),
+                $isHighland ? ' (medan dataran tinggi/tanjakan, lebih nyaman pakai MPV/SUV bertenaga)' : ''
+            )
+            : sprintf(
+                'Untuk rencana sewa %d hari dengan budget %s, berikut rekomendasi armada MAZSEH yang masuk anggaran:',
+                $days,
+                $this->formatRupiah($maxBudget)
+            );
+
+        $selectedFitting = array_slice($fitting, 0, $nearBudget !== [] ? 2 : 3);
+        $lines = [$intro];
+        $recommendedSlugs = [];
+
+        foreach ($selectedFitting as $item) {
+            $selfTotal = (float) $item['self_drive_total'];
+            $driverTotal = (float) $item['with_driver_total'];
+            $remaining = $maxBudget - $selfTotal;
+            $remainingNote = $remaining > 0 ? ', sisa '.$this->formatRupiah($remaining) : '';
+            $driverPart = (bool) $item['fits_with_driver']
+                ? sprintf(', atau + sopir %s (masih masuk budget)', $this->formatRupiah($driverTotal))
+                : sprintf(' (+ sopir %s)', $this->formatRupiah($driverTotal));
+
+            $lines[] = sprintf(
+                '- %s (%s/hari): %d hari lepas kunci %s (masuk budget%s)%s.',
+                $item['name'],
+                $this->formatRupiah((float) $item['daily_price']),
+                $days,
+                $this->formatRupiah($selfTotal),
+                $remainingNote,
+                $driverPart
+            );
+            $recommendedSlugs[] = (string) $item['slug'];
+        }
+
+        if ($nearBudget !== []) {
+            $upsell = $nearBudget[0];
+            $diff = $this->formatRupiah((float) $upsell['self_drive_total'] - $maxBudget);
+            $lines[] = sprintf(
+                '- Opsi upgrade tipis: %s (%s/hari) = %s untuk %d hari lepas kunci (hanya selisih %s dari budget%s).',
+                $upsell['name'],
+                $this->formatRupiah((float) $upsell['daily_price']),
+                $this->formatRupiah((float) $upsell['self_drive_total']),
+                $days,
+                $diff,
+                $isHighland ? ', paling tangguh untuk tanjakan' : ''
+            );
+            $recommendedSlugs[] = (string) $upsell['slug'];
+        }
+
+        $followUp = $destinationLabel !== null
+            ? "Rencananya berangkat berapa orang, dan lebih nyaman lepas kunci atau pakai sopir? Mau sekalian saya buatkan rekomendasi spot wisata & itinerary {$destinationLabel} {$days} hari?"
+            : 'Rencananya berangkat berapa orang, dan lebih nyaman lepas kunci atau pakai sopir? Mau sekalian saya beri rekomendasi spot wisata singkatnya?';
+        $lines[] = $followUp;
+
+        $suggestedReplies = $destinationLabel !== null
+            ? [
+                "Buatkan itinerary {$destinationLabel} {$days} hari",
+                'Hitung estimasi kalau pakai sopir',
+                'Cek ketersediaan akhir pekan ini',
+            ]
+            : [
+                'Rekomendasi wisata di tujuan saya',
+                'Berapa biaya tambah sopir?',
+                'Cek ketersediaan untuk besok',
+            ];
+
+        return [
+            'reply' => implode("\n", $lines),
+            'recommended_slugs' => array_slice(array_values(array_unique($recommendedSlugs)), 0, 3),
+            'needs_whatsapp' => false,
+            'suggested_replies' => $suggestedReplies,
+        ];
+    }
+
+    /**
+     * Menyusun balasan fallback lokal untuk pertanyaan wisata, rute, dan itinerary singkat.
+     *
+     * @param  Collection<int, KatalogMobil>  $availableCars
+     * @param  array<string, mixed>|null  $tripContext
+     * @return array{
+     *     reply: string,
+     *     recommended_slugs: array<int, string>,
+     *     needs_whatsapp: bool,
+     *     suggested_replies: array<int, string>
+     * }
+     */
+    protected function buildTravelRecommendationFallback(string $lower, Collection $availableCars, ?array $tripContext): array
+    {
+        $days = ($tripContext !== null && ($tripContext['explicit_days'] ?? null) !== null)
+            ? (int) $tripContext['explicit_days']
+            : null;
+        $durationText = $days !== null ? " {$days} hari" : '';
+
+        $pickSlugs = static function (array $preferred) use ($availableCars): array {
+            $availableSlugs = $availableCars->pluck('slug')->all();
+            $chosen = [];
+            foreach ($preferred as $slug) {
+                if (in_array($slug, $availableSlugs, true)) {
+                    $chosen[] = $slug;
+                }
+            }
+
+            return array_slice($chosen, 0, 3);
+        };
+
+        if ($this->containsWholeWord($lower, ['dieng'])) {
+            $slugs = $pickSlugs(['zenix', 'avanza', 'fortuner']);
+            $reply = "Berikut rekomendasi spot wisata & itinerary singkat Dieng{$durationText}:\n"
+                ."- Bukit Sikunir (berburu golden sunrise & panorama pegunungan)\n"
+                ."- Kawah Sikidang (kawah vulkanik aktif dengan jalur jembatan kayu)\n"
+                ."- Telaga Warna & Batu Ratapan Angin (ikon danau berwarna Dieng)\n"
+                ."- Kompleks Candi Arjuna & kuliner hangat Mie Ongklok\n\n"
+                ."Karena rute Dieng memiliki banyak tanjakan curam, kami sarankan Toyota Innova Zenix, Toyota Avanza, atau Toyota Fortuner (bisa lepas kunci atau + sopir Rp200.000/hari).\n"
+                .'Mau saya cek ketersediaan unit untuk tanggal keberangkatan Anda?';
+
+            return [
+                'reply' => $reply,
+                'recommended_slugs' => $slugs,
+                'needs_whatsapp' => false,
+                'suggested_replies' => [
+                    'Hitung estimasi kalau pakai sopir',
+                    'Cek ketersediaan akhir pekan ini',
+                    'Apa saja syarat sewa lepas kunci?',
+                ],
+            ];
+        }
+
+        if (
+            $this->containsWholeWord($lower, ['jogja', 'yogyakarta', 'malioboro', 'prambanan', 'borobudur', 'merapi', 'kaliurang', 'parangtritis', 'gunungkidul'])
+        ) {
+            $slugs = $pickSlugs(['avanza', 'zenix', 'agya']);
+            $reply = "Berikut rekomendasi wisata populer Yogyakarta{$durationText}:\n"
+                ."- Kawasan Malioboro, Keraton Yogyakarta, & Taman Sari\n"
+                ."- Candi Prambanan atau Candi Borobudur untuk wisata sejarah\n"
+                ."- Lava Tour Merapi / Kaliurang yang sejuk\n"
+                ."- Pantai Gunungkidul atau HeHa Sky View saat sore hari\n\n"
+                ."Untuk perjalanan berdua hingga berempat di dalam kota, Toyota Agya sangat hemat; sedangkan untuk rombongan keluarga atau rute Merapi lebih nyaman pakai Toyota Avanza atau Toyota Innova Zenix.\n"
+                .'Rencananya berangkat kapan dan berapa orang? Saya bisa bantu hitungkan estimasi biayanya.';
+
+            return [
+                'reply' => $reply,
+                'recommended_slugs' => $slugs,
+                'needs_whatsapp' => false,
+                'suggested_replies' => [
+                    'Estimasi sewa 2 hari budget 1 juta',
+                    'Hitung estimasi kalau pakai sopir',
+                    'Cek ketersediaan akhir pekan ini',
+                ],
+            ];
+        }
+
+        if ($this->containsWholeWord($lower, ['solo', 'surakarta', 'tawangmangu', 'karanganyar'])) {
+            $slugs = $pickSlugs(['zenix', 'avanza', 'fortuner']);
+            $reply = "Berikut rekomendasi wisata Solo & Tawangmangu{$durationText}:\n"
+                ."- Air Terjun Grojogan Sewu & Bukit Sekipan Tawangmangu\n"
+                ."- Candi Cetho & Kebun Teh Kemuning\n"
+                ."- Keraton Surakarta & Pura Mangkunegaran\n"
+                ."- Wisata kuliner malam Pasar Gede & Ngarsopuro\n\n"
+                ."Untuk jalur menanjak Tawangmangu dan Kemuning, Toyota Innova Zenix, Toyota Avanza, atau Toyota Fortuner sangat nyaman dan bertenaga.\n"
+                .'Berencana sewa berapa hari dan lebih nyaman lepas kunci atau pakai sopir?';
+
+            return [
+                'reply' => $reply,
+                'recommended_slugs' => $slugs,
+                'needs_whatsapp' => false,
+                'suggested_replies' => [
+                    'Hitung estimasi kalau pakai sopir',
+                    'Cek ketersediaan akhir pekan ini',
+                    'Apa saja syarat sewa lepas kunci?',
+                ],
+            ];
+        }
+
+        if ($this->containsWholeWord($lower, ['semarang', 'bandungan', 'ungaran'])) {
+            $slugs = $pickSlugs(['zenix', 'avanza', 'agya']);
+            $reply = "Berikut rekomendasi wisata Semarang{$durationText}:\n"
+                ."- Kota Lama Semarang & Lawang Sewu\n"
+                ."- Klenteng Sam Poo Kong\n"
+                ."- Kawasan sejuk Bandungan & Candi Gedong Songo\n"
+                ."- Wisata kuliner area Simpang Lima\n\n"
+                ."Untuk kombinasi perjalanan tol dan area perbukitan Bandungan, Toyota Innova Zenix atau Toyota Avanza sangat nyaman dan lega.\n"
+                .'Berencana pergi berapa hari dan berapa penumpang? Saya bisa bantu cek ketersediaan unitnya.';
+
+            return [
+                'reply' => $reply,
+                'recommended_slugs' => $slugs,
+                'needs_whatsapp' => false,
+                'suggested_replies' => [
+                    'Hitung estimasi kalau pakai sopir',
+                    'Cek ketersediaan untuk besok',
+                    'Apa saja syarat sewa lepas kunci?',
+                ],
+            ];
+        }
+
+        $isHighland = $this->isHighlandDestination($lower);
+        $slugs = $isHighland
+            ? $pickSlugs(['fortuner', 'zenix', 'avanza'])
+            : $pickSlugs(['avanza', 'zenix', 'agya']);
+
+        $terrainAdvice = $isHighland
+            ? 'Untuk wisata pegunungan atau rute menanjak, kami merekomendasikan SUV/MPV bertenaga seperti Toyota Fortuner, Toyota Innova Zenix, atau Toyota Avanza.'
+            : 'Untuk rencana liburan Anda, Toyota Avanza atau Toyota Innova Zenix cocok untuk keluarga, sedangkan Toyota Agya pas untuk perjalanan hemat berdua hingga berempat.';
+
+        return [
+            'reply' => "Siap, saya bantu rencanakan perjalanan wisata Anda! {$terrainAdvice} Opsi lepas kunci maupun dengan sopir (+Rp200.000/hari) tersedia.\n\nDestinasi tujuan, durasi hari, jumlah penumpang, dan kisaran budget Anda berapa ya?",
+            'recommended_slugs' => $slugs,
+            'needs_whatsapp' => false,
+            'suggested_replies' => [
+                'Trip Dieng 2 hari budget 1,6 juta',
+                'Hitung estimasi kalau pakai sopir',
+                'Cek ketersediaan akhir pekan ini',
+            ],
+        ];
+    }
+
+    /**
+     * Mengecek apakah pesan berkaitan dengan topik wisata, destinasi, atau itinerary perjalanan.
+     */
+    protected function isTravelTopic(string $lowerMessage): bool
+    {
+        return $this->containsWholeWord($lowerMessage, [
+            'wisata',
+            'liburan',
+            'trip',
+            'itinerary',
+            'destinasi',
+            'rekreasi',
+            'dieng',
+            'jogja',
+            'yogyakarta',
+            'malioboro',
+            'solo',
+            'surakarta',
+            'semarang',
+            'bandungan',
+            'ungaran',
+            'tawangmangu',
+            'karanganyar',
+            'merapi',
+            'kaliurang',
+            'borobudur',
+            'prambanan',
+            'parangtritis',
+            'gunungkidul',
+            'pantai',
+            'gunung',
+            'pegunungan',
+            'bromo',
+        ]) || $this->containsAny($lowerMessage, ['jalan-jalan', 'dataran tinggi', 'tempat wisata', 'spot wisata']);
+    }
+
+    /**
+     * Mengecek apakah destinasi perjalanan termasuk medan pegunungan / tanjakan curam.
+     */
+    protected function isHighlandDestination(string $lowerMessage): bool
+    {
+        return $this->containsWholeWord($lowerMessage, [
+            'dieng',
+            'tawangmangu',
+            'bromo',
+            'gunung',
+            'pegunungan',
+            'kaliurang',
+            'merapi',
+            'bandungan',
+            'tanjakan',
+        ]) || $this->containsAny($lowerMessage, ['dataran tinggi']);
+    }
+
+    /**
+     * Mendeteksi nama destinasi wisata populer dari pesan untuk personalisasi balasan.
+     */
+    protected function detectDestinationLabel(string $lowerMessage): ?string
+    {
+        $map = [
+            'dieng' => 'Dieng',
+            'tawangmangu' => 'Tawangmangu',
+            'yogyakarta' => 'Yogyakarta',
+            'jogja' => 'Jogja',
+            'surakarta' => 'Solo',
+            'solo' => 'Solo',
+            'semarang' => 'Semarang',
+            'bromo' => 'Bromo',
+            'kaliurang' => 'Kaliurang',
+            'borobudur' => 'Borobudur',
+            'prambanan' => 'Prambanan',
+        ];
+
+        foreach ($map as $keyword => $label) {
+            if ($this->containsWholeWord($lowerMessage, [$keyword])) {
+                return $label;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Menormalkan daftar saran balasan cepat (maksimal 3 string bersih, masing-masing <= 80 karakter).
+     *
+     * @return array<int, string>
+     */
+    protected function sanitizeSuggestedReplies(mixed $raw): array
+    {
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $cleaned = [];
+        foreach ($raw as $item) {
+            if (! is_string($item)) {
+                continue;
+            }
+
+            $normalized = trim((string) preg_replace('/\s+/u', ' ', $item));
+            if ($normalized === '') {
+                continue;
+            }
+
+            if (mb_strlen($normalized) > 80) {
+                $normalized = rtrim(mb_substr($normalized, 0, 80));
+            }
+
+            $cleaned[] = $normalized;
+        }
+
+        return array_slice(array_values(array_unique($cleaned)), 0, 3);
+    }
+
+    /**
+     * Memformat nominal angka menjadi format mata uang Rupiah.
+     */
+    protected function formatRupiah(float $amount): string
+    {
+        return 'Rp'.number_format($amount, 0, ',', '.');
     }
 
     /**
@@ -769,7 +1611,7 @@ PROMPT;
         }
 
         $hasBudgetCue = $this->containsAny($lowerMessage, ['budget', 'harga', 'tarif', 'sewa', 'mobil', 'bawah', 'maks', 'rp', 'dana', 'hemat', 'murah']);
-        if ($hasBudgetCue && preg_match('/\b(\d{6,7})\b/', str_replace('.', '', $lowerMessage), $matches)) {
+        if ($hasBudgetCue && preg_match('/(?:\brp\s*|\b)(\d{6,7})\b/', str_replace('.', '', $lowerMessage), $matches)) {
             return (float) $matches[1];
         }
 
@@ -777,7 +1619,7 @@ PROMPT;
     }
 
     /**
-     * Ekstrak rentang tanggal sewa sederhana dari pesan pengguna (YYYY-MM-DD, hari ini, besok, lusa).
+     * Ekstrak rentang tanggal sewa sederhana dari pesan pengguna (YYYY-MM-DD, hari ini, besok, lusa, akhir pekan).
      *
      * @return array{start: string, end: string}|null
      */
@@ -821,6 +1663,16 @@ PROMPT;
             return [
                 'start' => now()->addDays(2)->format('Y-m-d'),
                 'end' => now()->addDays(3)->format('Y-m-d'),
+            ];
+        }
+
+        if ($this->containsAny($lowerMessage, ['akhir pekan', 'weekend'])) {
+            $today = now()->startOfDay();
+            $saturday = $today->isSaturday() ? $today->copy() : $today->copy()->next(Carbon::SATURDAY);
+
+            return [
+                'start' => $saturday->format('Y-m-d'),
+                'end' => $saturday->copy()->addDays(2)->format('Y-m-d'),
             ];
         }
 
