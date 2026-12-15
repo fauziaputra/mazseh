@@ -71,27 +71,50 @@
                             </div>
                             <div class="field full">
                                 <label for="titik_jemput">Alamat / Titik jemput *</label>
-                                <textarea id="titik_jemput" name="titik_jemput" rows="2" placeholder="Nama jalan, nomor gedung, atau penanda lokasi penjemputan..." required>{{ old('titik_jemput', Auth::user()->address ?? 'Pool MAZSEH ' . $car->kota) }}</textarea>
+                                <textarea
+                                    id="titik_jemput"
+                                    name="titik_jemput"
+                                    rows="2"
+                                    maxlength="500"
+                                    autocomplete="street-address"
+                                    aria-describedby="gps-status"
+                                    data-pool-address="{{ 'Pool MAZSEH ' . $car->kota }}"
+                                    placeholder="Nama jalan, nomor gedung, atau penanda lokasi penjemputan..."
+                                    required
+                                >{{ old('titik_jemput', Auth::user()->address ?? 'Pool MAZSEH ' . $car->kota) }}</textarea>
                             </div>
                         </div>
 
                         <!-- Titik Koordinat GPS Picker -->
                         <div class="coord-box">
-                            <div>
+                            <div class="coord-box-info">
                                 <strong>Titik Koordinat GPS (Opsional)</strong>
-                                <span class="muted" style="display:block;">Memudahkan driver/staf mengantarkan mobil tepat ke posisi Anda.</span>
-                                <div style="display:flex; gap:12px; margin-top:6px;">
-                                    <span>Lat: <strong id="lat-display">{{ old('latitude', '-6.974300') }}</strong></span>
-                                    <span>Long: <strong id="long-display">{{ old('longitude', '110.418400') }}</strong></span>
+                                <span class="muted" style="display:block;">Klik tombol GPS untuk mengisi alamat &amp; titik koordinat pengantaran secara otomatis.</span>
+                                <div style="display:flex; flex-wrap:wrap; gap:12px; margin-top:6px;">
+                                    <span>Lat: <strong id="lat-display">{{ old('latitude') ?: '-' }}</strong></span>
+                                    <span>Long: <strong id="long-display">{{ old('longitude') ?: '-' }}</strong></span>
                                 </div>
+                                <p id="gps-status" class="gps-status{{ old('latitude') && old('longitude') ? ' is-success' : '' }}" role="status" aria-live="polite">
+                                    @if(old('latitude') && old('longitude'))
+                                        Koordinat GPS sudah tersimpan. Anda dapat memperbarui GPS atau mengubah alamat secara manual.
+                                    @else
+                                        Belum menggunakan GPS. Anda dapat mengisi alamat manual atau menekan tombol GPS.
+                                    @endif
+                                </p>
                             </div>
-                            <button type="button" class="btn btn-outline btn-small" id="btn-get-gps" style="gap:6px;">
+                            <button
+                                type="button"
+                                class="btn btn-outline btn-small"
+                                id="btn-get-gps"
+                                data-reverse-geocode-url="{{ route('checkout.reverse-geocode') }}"
+                                style="gap:6px; flex-shrink:0;"
+                            >
                                 <x-icon name="pin" style="--od-icon-size:16px;" />
                                 <span>Gunakan GPS Saya</span>
                             </button>
                         </div>
-                        <input type="hidden" id="latitude" name="latitude" value="{{ old('latitude', '-6.974300') }}">
-                        <input type="hidden" id="longitude" name="longitude" value="{{ old('longitude', '110.418400') }}">
+                        <input type="hidden" id="latitude" name="latitude" value="{{ old('latitude') }}">
+                        <input type="hidden" id="longitude" name="longitude" value="{{ old('longitude') }}">
 
                         <div class="button-row" style="margin-top:24px;">
                             <button type="button" class="btn btn-primary" id="btn-to-step-2">
@@ -218,6 +241,10 @@
                             <div class="summary-line">
                                 <span>Metode & Lokasi Jemput</span>
                                 <strong id="conf-pickup">Pool MAZSEH</strong>
+                            </div>
+                            <div class="summary-line" id="conf-gps-row" hidden>
+                                <span>Koordinat GPS</span>
+                                <strong id="conf-gps">-</strong>
                             </div>
                         </div>
 
@@ -387,26 +414,202 @@
                 }
             });
 
-            // GPS picker
+            // GPS picker + Reverse Geocoding auto-fill
             const btnGps = document.getElementById('btn-get-gps');
-            if (btnGps && navigator.geolocation) {
-                btnGps.addEventListener('click', function() {
-                    btnGps.disabled = true;
-                    btnGps.textContent = 'Mendeteksi...';
+            const pickupMethod = document.getElementById('metode_pengambilan');
+            const pickupInput = document.getElementById('titik_jemput');
+            const latInput = document.getElementById('latitude');
+            const lngInput = document.getElementById('longitude');
+            const latDisplay = document.getElementById('lat-display');
+            const lngDisplay = document.getElementById('long-display');
+            const gpsStatus = document.getElementById('gps-status');
+            const poolAddress = pickupInput ? (pickupInput.dataset.poolAddress || 'Pool MAZSEH') : 'Pool MAZSEH';
+            const reverseGeocodeUrl = btnGps ? (btnGps.dataset.reverseGeocodeUrl || '') : '';
+
+            let addressFilledByGps = false;
+            let gpsAbortController = null;
+
+            function setGpsStatus(message, tone) {
+                if (!gpsStatus) {
+                    return;
+                }
+                gpsStatus.textContent = message;
+                gpsStatus.classList.remove('is-success', 'is-warning', 'is-error');
+                if (tone === 'success' || tone === 'warning' || tone === 'error') {
+                    gpsStatus.classList.add('is-' + tone);
+                }
+            }
+
+            function setGpsButton(label, iconName, disabled) {
+                if (!btnGps) {
+                    return;
+                }
+                btnGps.disabled = Boolean(disabled);
+                const iconPaths = {
+                    pin: '<path d="M12 21s-6-5.3-6-10.2a6 6 0 1 1 12 0C18 15.7 12 21 12 21Z"/><circle cx="12" cy="10.8" r="2.2"/>',
+                    check: '<path d="m5 12 4 4L19 6"/>',
+                };
+                const svgPath = iconPaths[iconName] || iconPaths.pin;
+                btnGps.innerHTML = '';
+                const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                svg.setAttribute('class', 'od-icon');
+                svg.setAttribute('style', '--od-icon-size:16px');
+                svg.setAttribute('viewBox', '0 0 24 24');
+                svg.setAttribute('fill', 'none');
+                svg.setAttribute('stroke', 'currentColor');
+                svg.setAttribute('stroke-linecap', 'round');
+                svg.setAttribute('stroke-linejoin', 'round');
+                svg.setAttribute('aria-hidden', 'true');
+                svg.innerHTML = svgPath;
+                const span = document.createElement('span');
+                span.textContent = label;
+                btnGps.appendChild(svg);
+                btnGps.appendChild(span);
+            }
+
+            function applyPickupAddressFromGps(addressText) {
+                if (!pickupInput) {
+                    return;
+                }
+                pickupInput.value = addressText;
+                addressFilledByGps = true;
+                pickupInput.removeAttribute('aria-invalid');
+                hideStepError();
+                pickupInput.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+
+            if (pickupInput) {
+                pickupInput.addEventListener('input', function (event) {
+                    if (event.isTrusted) {
+                        addressFilledByGps = false;
+                    }
+                });
+            }
+
+            if (pickupMethod) {
+                pickupMethod.addEventListener('change', function () {
+                    if (pickupMethod.value === 'Ambil di pool MAZSEH' && addressFilledByGps) {
+                        if (pickupInput) {
+                            pickupInput.value = poolAddress;
+                            pickupInput.removeAttribute('aria-invalid');
+                        }
+                        if (latInput) latInput.value = '';
+                        if (lngInput) lngInput.value = '';
+                        if (latDisplay) latDisplay.textContent = '-';
+                        if (lngDisplay) lngDisplay.textContent = '-';
+                        addressFilledByGps = false;
+                        setGpsButton('Gunakan GPS Saya', 'pin', false);
+                        setGpsStatus('Metode diubah ke Ambil di pool. Alamat kembali ke lokasi pool.', 'neutral');
+                    }
+                });
+            }
+
+            if (btnGps) {
+                btnGps.addEventListener('click', function () {
+                    const isLocalHost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+                    if (!window.isSecureContext && !isLocalHost) {
+                        setGpsButton('Butuh HTTPS/Localhost', 'pin', false);
+                        setGpsStatus('GPS hanya aktif melalui HTTPS atau localhost. Silakan isi alamat penjemputan secara manual.', 'error');
+                        return;
+                    }
+
+                    if (!navigator.geolocation) {
+                        setGpsButton('GPS Tidak Didukung', 'pin', false);
+                        setGpsStatus('Browser Anda tidak mendukung fitur GPS. Silakan isi alamat penjemputan secara manual.', 'error');
+                        return;
+                    }
+
+                    setGpsButton('Mendeteksi GPS...', 'pin', true);
+                    setGpsStatus('Mendeteksi posisi GPS perangkat Anda...', 'neutral');
+
                     navigator.geolocation.getCurrentPosition(
-                        function(pos) {
+                        async function (pos) {
                             const lat = pos.coords.latitude.toFixed(6);
                             const lng = pos.coords.longitude.toFixed(6);
-                            document.getElementById('latitude').value = lat;
-                            document.getElementById('longitude').value = lng;
-                            document.getElementById('lat-display').textContent = lat;
-                            document.getElementById('long-display').textContent = lng;
-                            btnGps.disabled = false;
-                            btnGps.innerHTML = '<svg class="od-icon" style="--od-icon-size:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg><span>Lokasi tersimpan</span>';
+
+                            if (latInput) latInput.value = lat;
+                            if (lngInput) lngInput.value = lng;
+                            if (latDisplay) latDisplay.textContent = lat;
+                            if (lngDisplay) lngDisplay.textContent = lng;
+
+                            if (pickupMethod && pickupMethod.value !== 'Antar ke lokasi saya') {
+                                pickupMethod.value = 'Antar ke lokasi saya';
+                            }
+
+                            if (!reverseGeocodeUrl) {
+                                applyPickupAddressFromGps('Lokasi GPS (' + lat + ', ' + lng + ')');
+                                setGpsButton('Perbarui GPS', 'check', false);
+                                setGpsStatus('Koordinat GPS tersimpan. Silakan tambahkan detail patokan alamat.', 'success');
+                                return;
+                            }
+
+                            setGpsButton('Mencari alamat...', 'pin', true);
+                            setGpsStatus('Koordinat ditemukan. Mengambil nama alamat otomatis...', 'neutral');
+
+                            if (gpsAbortController) {
+                                gpsAbortController.abort();
+                            }
+                            gpsAbortController = new AbortController();
+
+                            try {
+                                const query = '?latitude=' + encodeURIComponent(lat) + '&longitude=' + encodeURIComponent(lng);
+                                const response = await fetch(reverseGeocodeUrl + query, {
+                                    method: 'GET',
+                                    headers: {
+                                        'Accept': 'application/json',
+                                        'X-Requested-With': 'XMLHttpRequest',
+                                    },
+                                    credentials: 'same-origin',
+                                    signal: gpsAbortController.signal,
+                                });
+
+                                if (response.ok) {
+                                    const data = await response.json();
+                                    if (data && data.ok && data.address) {
+                                        applyPickupAddressFromGps(data.address);
+                                        setGpsButton('Perbarui GPS', 'check', false);
+                                        setGpsStatus('Alamat & koordinat GPS terisi otomatis. Anda tetap dapat menambahkan patokan lokasi.', 'success');
+                                        return;
+                                    }
+
+                                    const currentVal = pickupInput ? pickupInput.value.trim() : '';
+                                    if (!currentVal || currentVal === poolAddress) {
+                                        applyPickupAddressFromGps('Lokasi GPS (' + lat + ', ' + lng + ')');
+                                    }
+                                    setGpsButton('Perbarui GPS', 'check', false);
+                                    setGpsStatus((data && data.message) || 'Koordinat GPS tersimpan, namun nama jalan belum ditemukan. Silakan lengkapi alamat secara manual.', 'warning');
+                                    return;
+                                }
+
+                                throw new Error('HTTP ' + response.status);
+                            } catch (fetchErr) {
+                                if (fetchErr && fetchErr.name === 'AbortError') {
+                                    return;
+                                }
+                                const currentVal = pickupInput ? pickupInput.value.trim() : '';
+                                if (!currentVal || currentVal === poolAddress) {
+                                    applyPickupAddressFromGps('Lokasi GPS (' + lat + ', ' + lng + ')');
+                                }
+                                setGpsButton('Perbarui GPS', 'check', false);
+                                setGpsStatus('Koordinat GPS tersimpan, namun layanan alamat otomatis sedang tidak tersedia. Silakan lengkapi alamat secara manual.', 'warning');
+                            }
                         },
-                        function(err) {
-                            btnGps.disabled = false;
-                            btnGps.textContent = 'GPS Gagal/Ditolak';
+                        function (err) {
+                            setGpsButton('Coba Lagi GPS', 'pin', false);
+                            let message = 'GPS gagal dideteksi. Silakan isi alamat penjemputan secara manual.';
+                            if (err && err.code === 1) {
+                                message = 'Izin lokasi ditolak browser. Aktifkan izin lokasi di browser atau isi alamat secara manual.';
+                            } else if (err && err.code === 2) {
+                                message = 'Lokasi tidak dapat dideteksi. Pastikan layanan lokasi perangkat aktif atau isi alamat manual.';
+                            } else if (err && err.code === 3) {
+                                message = 'Waktu deteksi GPS habis. Silakan coba lagi atau isi alamat penjemputan secara manual.';
+                            }
+                            setGpsStatus(message, 'error');
+                        },
+                        {
+                            enableHighAccuracy: true,
+                            timeout: 10000,
+                            maximumAge: 60000,
                         }
                     );
                 });
@@ -429,6 +632,18 @@
                 document.getElementById('conf-phone').textContent = document.getElementById('phone').value;
                 document.getElementById('conf-service').textContent = document.getElementById('opsi_pengemudi').value;
                 document.getElementById('conf-pickup').textContent = document.getElementById('metode_pengambilan').value + ' (' + document.getElementById('titik_jemput').value + ')';
+                const confGpsRow = document.getElementById('conf-gps-row');
+                const confGps = document.getElementById('conf-gps');
+                const latVal = latInput ? latInput.value.trim() : '';
+                const lngVal = lngInput ? lngInput.value.trim() : '';
+                if (confGpsRow && confGps) {
+                    if (latVal && lngVal) {
+                        confGps.textContent = latVal + ', ' + lngVal;
+                        confGpsRow.hidden = false;
+                    } else {
+                        confGpsRow.hidden = true;
+                    }
+                }
                 showStep(3, true);
             });
 

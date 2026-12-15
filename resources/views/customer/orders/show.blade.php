@@ -80,7 +80,10 @@
                     @if($order->latitude && $order->longitude)
                         <div class="summary-line">
                             <span>Koordinat GPS</span>
-                            <strong>{{ $order->latitude }}, {{ $order->longitude }}</strong>
+                            <strong>
+                                {{ $order->latitude }}, {{ $order->longitude }}
+                                <a href="https://www.openstreetmap.org/?mlat={{ urlencode($order->latitude) }}&amp;mlon={{ urlencode($order->longitude) }}#map=17/{{ urlencode($order->latitude) }}/{{ urlencode($order->longitude) }}" target="_blank" rel="noopener noreferrer" style="margin-inline-start:8px; text-decoration:underline;">Buka Peta</a>
+                            </strong>
                         </div>
                     @endif
                     @if($order->catatan)
