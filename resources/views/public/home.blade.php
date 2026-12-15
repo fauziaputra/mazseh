@@ -9,16 +9,12 @@
                     <span>Temukan Mobil Anda</span>
                     <x-icon name="arrow" />
                 </a>
-                <div class="hero-footnote">
-                    <x-icon name="check" /> Pilihan mobil & rincian biaya dalam satu tempat
-                </div>
             </div>
             <div class="hero-visual">
                 <div class="hero-word" aria-hidden="true">FORTUNER</div>
                 <img src="{{ asset('assets/fortuner.png') }}" width="600" height="400" alt="Toyota Fortuner, SUV tangguh pilihan MAZSEH" fetchpriority="high">
                 <div class="hero-car-label">
                     <span><strong>Toyota Fortuner</strong>SUV &bull; 7 penumpang</span>
-                    <span>Lebih banyak ruang.<br>Lebih banyak cerita.</span>
                 </div>
             </div>
         </section>
@@ -81,22 +77,19 @@
             <div class="advantage">
                 <x-icon name="car" />
                 <div>
-                    <strong>Pilihan untuk setiap kebutuhan</strong>
-                    <span>Dari city car lincah hingga SUV premium</span>
+                    <strong>City car hingga SUV premium</strong>
                 </div>
             </div>
             <div class="advantage">
                 <x-icon name="receipt" />
                 <div>
-                    <strong>Biaya terlihat sejak awal</strong>
-                    <span>Rincian sewa transparan tanpa biaya tersembunyi</span>
+                    <strong>Rincian biaya sebelum bayar</strong>
                 </div>
             </div>
             <div class="advantage">
                 <x-icon name="calendar" />
                 <div>
-                    <strong>Jadwal sesuai rencana</strong>
-                    <span>Cari ketersediaan mobil langsung berdasarkan tanggal Anda</span>
+                    <strong>Ketersediaan sesuai tanggal Anda</strong>
                 </div>
             </div>
         </div>
@@ -104,11 +97,7 @@
         <!-- Featured Cars Section -->
         <section class="section">
             <div class="section-head">
-                <div>
-                    <div class="eyebrow">Temukan teman perjalanan</div>
-                    <h2>Mobil yang pas untuk Anda</h2>
-                    <p>Sesuaikan pilihan dengan tujuan dan kebutuhan perjalanan Anda.</p>
-                </div>
+                <h2>Mobil yang pas untuk Anda</h2>
                 <a href="{{ route('catalog.index') }}" class="text-link">
                     <span>Lihat semua mobil</span>
                     <x-icon name="arrow" />
@@ -145,9 +134,7 @@
     <section class="how-section section">
         <div class="container how-layout">
             <div>
-                <div class="eyebrow">Sederhana dari awal</div>
                 <h2>Rencana jalan?<br>Mulai dari sini.</h2>
-                <p class="small">Atur perjalanan tanpa melewatkan detail penting dengan 3 langkah mudah.</p>
             </div>
             <div class="steps-grid">
                 <div>
@@ -175,7 +162,7 @@
             <div class="contact-banner">
                 <div>
                     <h2>Ada rencana, tapi belum yakin pilih mobil yang mana?</h2>
-                    <p>Konsultasikan kebutuhan perjalanan Anda dengan tim kami atau tanyakan langsung ke Asisten AI MAZSEH.</p>
+                    <p>Tanya tim kami, atau Asisten AI MAZSEH di pojok kanan bawah.</p>
                 </div>
                 <a href="{{ route('contact') }}" class="btn btn-dark">
                     <span>Hubungi MAZSEH</span>

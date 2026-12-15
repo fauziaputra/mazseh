@@ -2,10 +2,10 @@
 
 <header class="site-header {{ $isAuthPage ? 'is-immersive' : '' }}" data-swap="header">
     <div class="container header-inner">
-        <a class="brand" href="{{ route('home') }}">
+        <a class="brand" href="{{ route('home') }}" aria-label="MAZSEH, ke beranda">
+            <x-brand-symbol />
             <div>
                 <span class="brand-name">MAZ<span>SEH</span></span>
-                <span class="brand-caption">YOUR JOURNEY, OUR DRIVE</span>
             </div>
         </a>
 

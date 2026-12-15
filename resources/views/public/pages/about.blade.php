@@ -36,15 +36,17 @@
             </div>
         </div>
 
-        <div class="contact-banner section-small">
-            <div>
-                <h2>Mulai dari pilihan mobil yang tepat.</h2>
-                <p>Jelajahi katalog armada kami dan temukan kendaraan terbaik untuk perjalanan Anda berikutnya.</p>
+        <div class="section">
+            <div class="contact-banner">
+                <div>
+                    <h2>Mulai dari pilihan mobil yang tepat.</h2>
+                    <p>Jelajahi katalog armada kami dan temukan kendaraan terbaik untuk perjalanan Anda berikutnya.</p>
+                </div>
+                <a href="{{ route('catalog.index') }}" class="btn btn-primary">
+                    <span>Lihat Pilihan Mobil</span>
+                    <x-icon name="arrow" />
+                </a>
             </div>
-            <a href="{{ route('catalog.index') }}" class="btn btn-primary">
-                <span>Lihat Pilihan Mobil</span>
-                <x-icon name="arrow" />
-            </a>
         </div>
     </div>
 </x-layouts.app>

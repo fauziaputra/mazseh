@@ -16,6 +16,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0f172a">
+    <x-brand-icons />
     <meta name="robots" content="noindex, nofollow">
     <title>{{ $title }} | {{ $panelName }} MAZSEH</title>
 
@@ -29,6 +30,7 @@
     <div class="workspace">
         <aside class="sidebar" id="kasir-sidebar" aria-label="Navigasi panel staf">
             <a class="brand" data-swap="brand" href="{{ route($isAdminArea ? 'admin.dashboard' : 'kasir.dashboard') }}">
+                <x-brand-symbol />
                 <div>
                     <span class="brand-name">MAZ<span>SEH</span></span>
                     <span class="brand-caption">PANEL {{ strtoupper($panelName) }}</span>

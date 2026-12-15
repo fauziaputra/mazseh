@@ -6,6 +6,9 @@
         $estimateTotal = (float) $car->harga_sewa * $days;
         $isAvailable = $car->isAvailableForDates($start, $end);
         $isMaintenance = $car->status_ketersediaan === 'maintenance';
+        $isStaffViewer = (bool) Auth::user()?->canAccessKasirPanel();
+        $canBook = $isAvailable && !$isMaintenance;
+        $checkoutUrl = route('checkout.create', ['slug' => $car->slug, 'start' => $start, 'end' => $end]);
     @endphp
 
     <div class="container">
@@ -19,7 +22,9 @@
             </div>
             <div class="page-title">
                 <h1>{{ $car->merk_model }}</h1>
-                <p>Ruang nyaman dan performa prima untuk setiap rencana perjalanan Anda.</p>
+                @if($car->label)
+                    <p>{{ $car->label }}</p>
+                @endif
             </div>
         </div>
 
@@ -37,7 +42,7 @@
                     @elseif($isMaintenance)
                         <span class="badge amber"><x-icon name="wrench" /> Perawatan</span>
                     @else
-                        <span class="badge blue"><x-icon name="clock" /> Cek jadwal</span>
+                        <span class="badge blue"><x-icon name="clock" /> Penuh di tanggal ini</span>
                     @endif
                 </div>
 
@@ -88,7 +93,7 @@
             </div>
 
             <!-- Right Sticky Booking Panel -->
-            <aside class="panel sticky-panel">
+            <aside class="panel sticky-panel" id="booking">
                 <span class="price-label">Tarif sewa /hari</span>
                 <div class="price" style="font-size:32px">{{ $car->formatted_price }}<small> /hari</small></div>
                 <hr class="rule">
@@ -136,13 +141,13 @@
                 </div>
 
                 <div style="margin-top:20px;">
-                    @if(Auth::user()?->canAccessKasirPanel())
+                    @if($isStaffViewer)
                         <div class="notice">
                             <x-icon name="info" />
                             <span>Anda masuk sebagai staf. Pemesanan hanya dapat dilakukan dengan akun pelanggan.</span>
                         </div>
-                    @elseif($isAvailable && !$isMaintenance)
-                        <a href="{{ route('checkout.create', ['slug' => $car->slug, 'start' => $start, 'end' => $end]) }}" class="btn btn-primary wfull" style="gap:8px;">
+                    @elseif($canBook)
+                        <a href="{{ $checkoutUrl }}" class="btn btn-primary wfull" style="gap:8px;">
                             <span>Sewa Mobil Ini</span>
                             <x-icon name="arrow" />
                         </a>
@@ -157,4 +162,21 @@
             </aside>
         </div>
     </div>
+
+    @unless($isStaffViewer)
+        <div class="mobile-book-bar">
+            <div>
+                <span class="price">{{ $car->formatted_price }}<small> /hari</small></span>
+                <span class="mobile-book-meta">{{ $days }} hari &middot; Rp{{ number_format($estimateTotal, 0, ',', '.') }}</span>
+            </div>
+            @if($canBook)
+                <a href="{{ $checkoutUrl }}" class="btn btn-primary">
+                    <span>Sewa Mobil Ini</span>
+                    <x-icon name="arrow" />
+                </a>
+            @else
+                <a href="#booking" class="btn btn-outline">Ganti Tanggal</a>
+            @endif
+        </div>
+    @endunless
 </x-layouts.app>

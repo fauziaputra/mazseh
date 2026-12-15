@@ -39,7 +39,7 @@
             </a>
         </nav>
 
-        <section class="panel section-small" style="margin-top:0;">
+        <section class="panel" style="margin-bottom:var(--s7);">
             <div class="od-stack" style="--od-gap:12px;">
                 @forelse($notifications as $notif)
                     @php

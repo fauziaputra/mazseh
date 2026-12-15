@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
     <title>Cetak Laporan Keuangan | MAZSEH</title>
+    <x-brand-icons />
     <link rel="stylesheet" href="{{ asset('css/mazseh.css') }}">
     <style>
         body { background: #fff; color: #0f172a; }
@@ -39,9 +40,12 @@
         </div>
 
         <header class="print-header">
-            <div>
-                <span class="brand-name">MAZ<span>SEH</span></span>
-                <p class="small muted">PT MAZSEH RENTAL NUSANTARA &bull; Laporan Keuangan &amp; Operasional</p>
+            <div class="brand">
+                <x-brand-symbol />
+                <div>
+                    <span class="brand-name">MAZ<span>SEH</span></span>
+                    <p class="small muted">PT MAZSEH RENTAL NUSANTARA &bull; Laporan Keuangan &amp; Operasional</p>
+                </div>
             </div>
             <div style="text-align:right;">
                 <strong>Periode: {{ $startDate ?? 'Semua' }} &ndash; {{ $endDate ?? 'Sekarang' }}</strong>
