@@ -384,6 +384,27 @@ a.fleet-summary{color:var(--ink)}
 .notif-empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:28px 16px;color:var(--sub);font-size:13px;text-align:center}
 .notif-footer{padding:10px 16px;border-top:1px solid var(--line);text-align:center;background:#f8fafc}
 .notif-footer .text-link{font-size:13px;justify-content:center}
+/* Notification click motion: bell press + ring, popover scale-in from the bell, staggered items, item press */
+.notif-trigger{transition:transform 120ms var(--ease),background var(--motion),border-color var(--motion)}
+.notif-trigger:active{transform:scale(.92)}
+.notif-trigger .od-icon{transform-origin:50% 8%}
+.notif-trigger:has(+ .notif-popover:is(:popover-open,.\:popover-open)) .od-icon{animation:notif-bell-ring 600ms var(--ease)}
+.notif-trigger:has(+ .notif-popover:is(:popover-open,.\:popover-open)) .notif-badge{animation:notif-badge-pop 360ms var(--ease)}
+[popover].notif-popover{transform-origin:top right;opacity:0;transform:translateY(-6px) scale(.96);transition:opacity 120ms ease-in,transform 140ms ease-in,overlay 140ms allow-discrete,display 140ms allow-discrete}
+[popover].notif-popover:is(:popover-open,.\:popover-open){opacity:1;transform:none;transition:opacity 180ms ease-out,transform 260ms var(--ease),overlay 260ms allow-discrete,display 260ms allow-discrete}
+@starting-style{[popover].notif-popover:popover-open{opacity:0;transform:translateY(-6px) scale(.96)}}
+.notif-popover:is(:popover-open,.\:popover-open) :is(.notif-list form,.notif-empty){animation:notif-item-in 320ms var(--ease) both}
+.notif-list form:nth-child(2){animation-delay:40ms}
+.notif-list form:nth-child(3){animation-delay:80ms}
+.notif-list form:nth-child(4){animation-delay:120ms}
+.notif-list form:nth-child(n+5){animation-delay:160ms}
+.notif-item{transition:background var(--motion),transform 120ms var(--ease)}
+.notif-item:active{transform:scale(.98)}
+.notif-item:active .notif-item-dot{transform:scale(1.6)}
+.notif-item-dot{transition:transform 160ms var(--ease),opacity var(--motion)}
+@keyframes notif-bell-ring{15%{transform:rotate(16deg)}35%{transform:rotate(-12deg)}55%{transform:rotate(7deg)}75%{transform:rotate(-3deg)}}
+@keyframes notif-badge-pop{40%{transform:scale(1.25)}}
+@keyframes notif-item-in{from{opacity:0;transform:translateY(-4px)}}
 .global-doc-banner{align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
 .notif-card{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:16px;border:1px solid var(--line);border-radius:10px;background:#fff}
 .notif-card.is-unread{border-color:#bfdbfe;background:#f8fbff}
