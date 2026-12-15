@@ -206,6 +206,46 @@ class KasirPanelTest extends TestCase
     }
 
     /**
+     * Dashboard kasir menampilkan grafik verifikasi per blok 3 jam dan ringkasan shift milik kasir yang login.
+     */
+    public function test_kasir_dashboard_shows_own_shift_chart(): void
+    {
+        $kasir = User::factory()->create(['role' => 'kasir']);
+        $otherKasir = User::factory()->create(['role' => 'kasir']);
+        $verifiedAt = today()->setTime(10, 15);
+
+        [, $approvedOrder] = $this->createPendingOrder(submitted: true);
+        $approvedOrder->pembayaran->update(['status_pembayaran' => 'lunas', 'kasir_id' => $kasir->id, 'waktu_verifikasi' => $verifiedAt]);
+
+        [, $rejectedOrder] = $this->createPendingOrder(submitted: true);
+        $rejectedOrder->pembayaran->update(['status_pembayaran' => 'gagal', 'kasir_id' => $kasir->id, 'waktu_verifikasi' => $verifiedAt->copy()->addMinutes(30)]);
+
+        [, $yesterdayOrder] = $this->createPendingOrder(submitted: true);
+        $yesterdayOrder->pembayaran->update(['status_pembayaran' => 'lunas', 'kasir_id' => $kasir->id, 'waktu_verifikasi' => now()->subDay()]);
+
+        [, $otherOrder] = $this->createPendingOrder(submitted: true);
+        $otherOrder->pembayaran->update(['status_pembayaran' => 'lunas', 'kasir_id' => $otherKasir->id, 'waktu_verifikasi' => $verifiedAt]);
+
+        $response = $this->actingAs($kasir)->get(route('kasir.dashboard'))
+            ->assertOk()
+            ->assertSee('Verifikasi saya hari ini')
+            ->assertSee('Ringkasan shift')
+            ->assertSee('data-detail="2 verifikasi', false);
+
+        $shift = $response->viewData('shift');
+        $this->assertSame(1, $shift['approved_count']);
+        $this->assertSame(1, $shift['rejected_count']);
+        $this->assertEqualsWithDelta(700000, $shift['approved_total'], 0.01);
+
+        $this->assertCount(8, $shift['hourly']);
+        $this->assertSame('09.00', $shift['hourly'][3]['label']);
+        $this->assertSame('09.00–11.59', $shift['hourly'][3]['range']);
+        $this->assertSame(2, $shift['hourly'][3]['count']);
+        $this->assertEqualsWithDelta(700000, $shift['hourly'][3]['total'], 0.01);
+        $this->assertSame(2, $shift['hourly']->sum('count'));
+    }
+
+    /**
      * Buat pelanggan, unit, dan pesanan menunggu pembayaran.
      *
      * @return array{0: User, 1: Transaksi}

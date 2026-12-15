@@ -10,6 +10,8 @@ use App\Models\Pembayaran;
 use App\Models\Transaksi;
 use App\Models\User;
 use App\Services\LaporanService;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -71,6 +73,88 @@ class DashboardController extends Controller
             'fleetByStatus' => $fleetByStatus,
             'fleetTotal' => $fleetStats['total'],
             'recentOrders' => $recentTransactions,
+            'revenueTrend' => $this->revenueTrend(CarbonImmutable::today()),
+            'orderStatusDistribution' => $this->orderStatusDistribution(),
+            'topCars' => $this->topCars(),
         ]);
+    }
+
+    /**
+     * Pendapatan (pembayaran lunas) per hari selama 30 hari terakhir; tampilan memilih rentang 7/14/30 hari.
+     *
+     * @return Collection<int, array{date: string, label: string, day: string, total: float, count: int, is_today: bool}>
+     */
+    private function revenueTrend(CarbonImmutable $today): Collection
+    {
+        $start = $today->subDays(29);
+
+        $rows = Pembayaran::where('status_pembayaran', 'lunas')
+            ->whereRaw('DATE(COALESCE(waktu_verifikasi, waktu_bayar)) >= ?', [$start->toDateString()])
+            ->selectRaw('DATE(COALESCE(waktu_verifikasi, waktu_bayar)) as tanggal, SUM(jumlah_bayar) as total, COUNT(*) as jumlah')
+            ->groupBy('tanggal')
+            ->get()
+            ->keyBy('tanggal');
+
+        return collect(range(0, 29))->map(function (int $offset) use ($start, $today, $rows): array {
+            $day = $start->addDays($offset);
+            $row = $rows->get($day->toDateString());
+
+            return [
+                'date' => $day->toDateString(),
+                'label' => $day->translatedFormat('D, d M'),
+                'day' => $day->format('d'),
+                'total' => (float) ($row->total ?? 0),
+                'count' => (int) ($row->jumlah ?? 0),
+                'is_today' => $day->isSameDay($today),
+            ];
+        });
+    }
+
+    /**
+     * Jumlah pesanan per status untuk seluruh transaksi.
+     *
+     * @return Collection<string, array{label: string, count: int, badge: string}>
+     */
+    private function orderStatusDistribution(): Collection
+    {
+        $counts = Transaksi::selectRaw('status_pesanan, COUNT(*) as total')
+            ->groupBy('status_pesanan')
+            ->pluck('total', 'status_pesanan');
+
+        return collect([
+            'menunggu_pembayaran' => ['Menunggu Pembayaran', 'amber'],
+            'dikonfirmasi' => ['Dikonfirmasi', 'purple'],
+            'sedang_disewa' => ['Sedang Disewa', 'blue'],
+            'selesai' => ['Selesai', 'green'],
+            'dibatalkan' => ['Dibatalkan', 'red'],
+        ])->map(fn (array $meta, string $status): array => [
+            'label' => $meta[0],
+            'count' => (int) ($counts[$status] ?? 0),
+            'badge' => $meta[1],
+        ]);
+    }
+
+    /**
+     * Lima unit paling sering disewa (pesanan yang tidak dibatalkan).
+     *
+     * @return Collection<int, array{id_mobil: int, nama: string, plat_nomor: string, total_sewa: int, omzet: float}>
+     */
+    private function topCars(): Collection
+    {
+        return Transaksi::with('mobil')
+            ->where('status_pesanan', '!=', 'dibatalkan')
+            ->selectRaw('id_mobil, COUNT(*) as total_sewa, SUM(total_harga) as omzet')
+            ->groupBy('id_mobil')
+            ->orderByDesc('total_sewa')
+            ->orderByDesc('omzet')
+            ->limit(5)
+            ->get()
+            ->map(fn (Transaksi $row): array => [
+                'id_mobil' => (int) $row->id_mobil,
+                'nama' => $row->mobil->merk_model ?? 'Unit #'.$row->id_mobil,
+                'plat_nomor' => $row->mobil->plat_nomor ?? '-',
+                'total_sewa' => (int) $row->total_sewa,
+                'omzet' => (float) $row->omzet,
+            ]);
     }
 }

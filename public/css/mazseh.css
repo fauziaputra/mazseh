@@ -556,3 +556,58 @@ input:is([type=date],[type=time],[type=datetime-local],[type=month]):hover::-web
   .console-static .console-label{font-size:10px}
   .console-value{font-size:12px}
 }
+
+/* GRAFIK DASHBOARD STAF: tren 14 hari, blok jam shift, distribusi status, dan peringkat unit */
+.chart-bars-8{grid-template-columns:repeat(8,1fr)}
+.chart-bars-range{grid-template-columns:repeat(var(--cols,14),1fr);gap:6px;padding-inline:4px}
+.chart-bars-range .chart-bar{width:80%}
+.chart-bars-range .chart-value{display:none}
+.chart-bars-range.is-dense{gap:3px}
+.chart-bars-range.is-dense .chart-column:nth-last-of-type(even) small{visibility:hidden}
+[data-chart]{position:relative}
+[data-chart] .chart-column{cursor:default;border-radius:4px}
+[data-chart] .chart-column:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.chart-bar{transform-origin:bottom;transition:height var(--motion) var(--ease),opacity var(--motion),background var(--motion);animation:chart-grow .7s var(--ease) both}
+.has-active .chart-column:not(.is-active) .chart-bar{opacity:.45}
+.chart-column.is-active .chart-bar:not(.is-today){background:#9dbcf8}
+.chart-tooltip{position:absolute;z-index:5;top:0;left:0;min-width:max-content;padding:8px 10px;border-radius:8px;background:var(--ink);color:#fff;font-size:12px;line-height:1.4;box-shadow:var(--shadow);pointer-events:none;opacity:0;transform:translate(-50%,calc(-100% - 8px));transition:opacity 120ms}
+.chart-tooltip.is-visible{opacity:1}
+.chart-tooltip strong{display:block;font-weight:650}
+.chart-tooltip span{color:#cbd5e1}
+.chart-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}
+.panel-title:has(.chart-toolbar){flex-wrap:wrap;align-items:flex-start}
+.segmented{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:8px;background:var(--muted)}
+.segmented button{min-height:32px;padding:0 12px;white-space:nowrap;border:0;border-radius:6px;background:none;color:var(--sub);font-size:13px;font-weight:600;transition:background var(--motion),color var(--motion)}
+.segmented button:hover{color:var(--ink)}
+.segmented button[aria-pressed="true"]{background:#fff;color:var(--ink);box-shadow:0 1px 2px #0f172a1f}
+.meter-fill,.status-stack span{transform-origin:left;transition:opacity var(--motion);animation:meter-grow .7s var(--ease) both}
+.meter-row{transition:background var(--motion)}
+a.meter-row{margin-inline:-8px;padding-inline:8px;border-radius:8px}
+.meter-row.is-highlight{background:var(--muted)}
+.meter-row.is-dim{opacity:.55}
+.status-stack span.is-dim{opacity:.25}
+@keyframes chart-grow{from{transform:scaleY(0)}}
+@keyframes meter-grow{from{transform:scaleX(0)}}
+@media(prefers-reduced-motion:reduce){
+  .chart-bar,.meter-fill,.status-stack span{animation:none;transition:none}
+  .chart-tooltip,.segmented button,.meter-row{transition:none}
+}
+.chart-caption{display:flex;justify-content:space-between;gap:12px;margin-top:12px;font-size:12px;color:var(--sub)}
+.status-stack{display:flex;height:12px;margin-bottom:8px;border-radius:6px;overflow:hidden;background:var(--muted)}
+.status-stack span{display:block;height:100%}
+.meter-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
+.meter-row:last-child{border:0}
+.meter-row small{display:block;color:var(--sub)}
+.meter-track{grid-column:1/-1;height:8px;border-radius:4px;background:var(--muted);overflow:hidden}
+.meter-fill{display:block;height:100%;min-width:3px;border-radius:4px;background:var(--blue)}
+.tone-amber{background:var(--amber)}
+.tone-purple{background:var(--purple)}
+.tone-blue{background:var(--blue)}
+.tone-green{background:var(--green)}
+.tone-red{background:var(--red)}
+.tone-orange{background:var(--orange)}
+@media(max-width:767px){
+  .chart-bars-range{gap:3px;padding-inline:0}
+  .chart-bars-range .chart-column small{font-size:9px}
+  .chart-bars-range .chart-column:nth-last-of-type(even) small{visibility:hidden}
+}
