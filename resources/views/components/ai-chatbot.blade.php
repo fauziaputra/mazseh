@@ -10,7 +10,15 @@
 
 <button type="button" class="ai-fab" id="ai-chat-toggle" aria-label="Buka Maz Bot" aria-controls="ai-chat-window" aria-expanded="false" title="Tanya Maz Bot">
     <x-chat-mark />
+    <span class="ai-zzz" aria-hidden="true"><i>z</i><i>z</i><i>z</i></span>
 </button>
+
+<div class="ai-say" id="ai-say" role="status" hidden>
+    <button type="button" class="ai-say-text" id="ai-say-text"></button>
+    <button type="button" class="ai-say-close" id="ai-say-close" aria-label="Tutup pesan Maz Bot" title="Tutup">
+        <x-icon name="close" />
+    </button>
+</div>
 
 <section class="ai-window" id="ai-chat-window" data-state="closed" role="dialog" aria-modal="false" aria-labelledby="ai-chat-title" inert>
     <header class="ai-header">
@@ -143,6 +151,116 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    /** Maz Bot hidup: mengantuk saat sepi, bereaksi atas kejadian, dan menyapa lewat gelembung teks. */
+    function bringToLife() {
+        const say = document.getElementById('ai-say');
+        const sayText = document.getElementById('ai-say-text');
+        const MOODS = ['cheer', 'wave', 'worried', 'sad'];
+        const DROWSY_AFTER = 30000;
+        const ASLEEP_AFTER = 20000;
+        let sayTimer = 0;
+        let moodTimer = 0;
+        let idleTimer = 0;
+        let sleepTimer = 0;
+        let lastActivity = 0;
+        let idleState = 'awake';
+
+        function isChatOpen() {
+            return windowEl.dataset.state === 'open';
+        }
+
+        function hideBubble() {
+            clearTimeout(sayTimer);
+            say.classList.remove('is-visible');
+            setTimeout(() => { if (!say.classList.contains('is-visible')) say.hidden = true; }, 250);
+        }
+
+        function showBubble(text, duration = 7000) {
+            if (isChatOpen() || !text) return;
+            sayText.textContent = text;
+            say.hidden = false;
+            requestAnimationFrame(() => say.classList.add('is-visible'));
+            clearTimeout(sayTimer);
+            sayTimer = setTimeout(hideBubble, duration);
+        }
+
+        function react(mood) {
+            if (!MOODS.includes(mood)) return;
+            toggle.classList.remove(...MOODS.map(name => 'mood-' + name));
+            void toggle.offsetWidth;
+            toggle.classList.add('mood-' + mood);
+            clearTimeout(moodTimer);
+            moodTimer = setTimeout(() => toggle.classList.remove('mood-' + mood), 2400);
+        }
+
+        function setIdle(state) {
+            idleState = state;
+            toggle.classList.toggle('is-drowsy', state === 'drowsy');
+            toggle.classList.toggle('is-asleep', state === 'asleep');
+        }
+
+        function wake() {
+            const wasAsleep = idleState === 'asleep';
+            setIdle('awake');
+            clearTimeout(idleTimer);
+            clearTimeout(sleepTimer);
+            idleTimer = setTimeout(() => {
+                if (isChatOpen() || !say.hidden) return wake();
+                setIdle('drowsy');
+                sleepTimer = setTimeout(() => setIdle('asleep'), ASLEEP_AFTER);
+            }, DROWSY_AFTER);
+
+            if (wasAsleep) {
+                replayAnimation(toggle, 'is-tapped');
+                try {
+                    if (!sessionStorage.getItem('mazbot_woke')) {
+                        sessionStorage.setItem('mazbot_woke', '1');
+                        setTimeout(() => showBubble('Eh, aku cuma merem sebentar kok!', 4000), 450);
+                    }
+                } catch (e) {}
+            }
+        }
+
+        function onActivity() {
+            const now = Date.now();
+            if (idleState === 'awake' && now - lastActivity < 1000) return;
+            lastActivity = now;
+            wake();
+        }
+
+        function readCue() {
+            const cue = document.querySelector('#main [data-bot-cue]');
+            if (!cue) return;
+            const onceKey = cue.dataset.once ? 'mazbot_cue_' + cue.dataset.once : null;
+            try {
+                if (onceKey && sessionStorage.getItem(onceKey)) return;
+                if (onceKey) sessionStorage.setItem(onceKey, '1');
+            } catch (e) {}
+            wake();
+            setTimeout(() => {
+                react(cue.dataset.mood);
+                showBubble(cue.dataset.text);
+            }, 700);
+        }
+
+        sayText.addEventListener('click', () => {
+            hideBubble();
+            setOpen(true);
+        });
+        document.getElementById('ai-say-close').addEventListener('click', hideBubble);
+        say.addEventListener('mouseenter', () => clearTimeout(sayTimer));
+        say.addEventListener('mouseleave', () => { sayTimer = setTimeout(hideBubble, 2500); });
+        toggle.addEventListener('click', () => { hideBubble(); wake(); });
+
+        ['pointermove', 'pointerdown', 'keydown', 'scroll', 'touchstart'].forEach(type => {
+            window.addEventListener(type, onActivity, { passive: true });
+        });
+        document.addEventListener('page:visit', readCue);
+
+        wake();
+        readCue();
+    }
+
     function replayAnimation(element, className) {
         element.classList.remove(className);
         void element.offsetWidth;
@@ -239,6 +357,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (event.animationName === 'mark-hop') toggle.classList.remove('is-tapped');
     });
     followCursor();
+    bringToLife();
 
     windowEl.addEventListener('click', (event) => {
         const pet = event.target.closest('.ai-pet');

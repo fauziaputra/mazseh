@@ -60,6 +60,47 @@ dialog{max-width:560px;width:calc(100% - 32px);border:1px solid var(--line);padd
 .password-toggle[aria-pressed=false] .od-icon:last-child,.password-toggle[aria-pressed=true] .od-icon:first-child{display:none}
 @media(hover:hover){.password-toggle:hover{color:var(--ink)}}
 
+/* MAZ BOT HIDUP: mengantuk, tidur, ekspresi, dan gelembung teks */
+.ai-fab{overflow:visible}
+.mark-robot{transition:transform 600ms var(--ai-spring)}
+.ai-fab.is-drowsy .chat-mark{animation-duration:6s}
+.ai-fab.is-drowsy .mark-eyes{animation:mark-drowsy 3.2s ease-in-out infinite}
+.ai-fab.is-asleep .chat-mark{animation:mark-breathe 4s ease-in-out infinite;transform-origin:50% 100%}
+.ai-fab.is-asleep .mark-robot{transform:rotate(9deg) translateY(14px)}
+.ai-fab.is-asleep .mark-eyes{animation:none;transform:scaleY(.1)}
+.ai-fab.is-asleep .mark-bubble{transform:scale(0)}
+.ai-zzz{position:absolute;top:-4px;right:2px;pointer-events:none;display:none}
+.ai-fab.is-asleep .ai-zzz{display:block}
+.ai-zzz i{position:absolute;right:0;bottom:0;font:italic 800 13px/1 Inter,sans-serif;color:var(--orange);opacity:0;animation:mark-z 3s ease-out infinite}
+.ai-zzz i:nth-child(2){animation-delay:1s;font-size:11px}
+.ai-zzz i:nth-child(3){animation-delay:2s;font-size:9px}
+.ai-fab:is(.mood-cheer,.mood-wave) .mark-eyes{opacity:0}
+.ai-fab:is(.mood-cheer,.mood-wave) .mark-happy{opacity:1}
+.ai-fab.mood-cheer .mark-robot{animation:mark-cheer 1.3s ease-out}
+.ai-fab.mood-cheer .mark-antenna{animation:mark-wiggle 650ms ease-out 2}
+.ai-fab.mood-cheer .mark-bubble{transform:scale(1.2)}
+.ai-fab.mood-wave .mark-robot{animation:mark-wave 1.3s ease-in-out}
+.ai-fab.mood-wave .mark-antenna{animation:mark-wiggle 650ms ease-out}
+.ai-fab:is(.mood-worried,.mood-sad) .mark-mouth{--smile:-1}
+.ai-fab:is(.mood-worried,.mood-sad) .mark-eyes{animation:none;transform:scaleY(.55)}
+.ai-fab.mood-worried .mark-robot{animation:mark-shake 600ms ease-in-out 2}
+.ai-fab.mood-sad .mark-robot{transform:rotate(-6deg) translateY(10px)}
+.ai-fab.mood-sad .mark-bubble{transform:scale(.7)}
+@keyframes mark-drowsy{0%,100%{transform:scaleY(.6)}50%{transform:scaleY(.22)}}
+@keyframes mark-breathe{50%{transform:scale(1.04,.96)}}
+@keyframes mark-z{0%{opacity:0;transform:translate(0,0)}20%{opacity:1}100%{opacity:0;transform:translate(10px,-26px)}}
+@keyframes mark-cheer{15%,55%{transform:scale(1.08,.88)}32%,72%{transform:translateY(-70px) scale(.96,1.05)}88%{transform:scale(1.04,.96)}}
+@keyframes mark-wave{20%{transform:rotate(-12deg)}45%{transform:rotate(9deg)}70%{transform:rotate(-6deg)}}
+@keyframes mark-shake{20%,60%{transform:translateX(-14px)}40%,80%{transform:translateX(14px)}}
+.ai-say{position:fixed;right:100px;bottom:30px;z-index:79;display:flex;align-items:flex-start;gap:2px;max-width:min(260px,calc(100vw - 124px));padding:4px 4px 4px 0;border-radius:16px 16px 4px 16px;background:#fff;box-shadow:0 0 0 1px var(--line),0 16px 40px -16px #0f172a66;opacity:0;transform:translateX(8px) scale(.96);transform-origin:100% 100%;transition:opacity 220ms var(--ai-spring),transform 320ms var(--ai-spring)}
+.ai-say.is-visible{opacity:1;transform:none}
+.ai-say-text{flex:1;padding:10px 4px 10px 14px;border:0;background:none;color:var(--ink);font-size:14px;line-height:1.45;font-weight:550;text-align:left;cursor:pointer}
+.ai-say-close{display:grid;place-items:center;flex:none;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:none;color:var(--sub)}
+.ai-say-close .od-icon{--od-icon-size:15px}
+@media(hover:hover){.ai-say-close:hover{background:var(--muted);color:var(--ink)}.ai-say-text:hover{color:var(--blue)}}
+@media(max-width:767px){.ai-say{right:88px;bottom:22px}}
+@media(prefers-reduced-motion:reduce){.ai-zzz i{animation:none;opacity:1}.ai-zzz i:nth-child(2){transform:translate(6px,-12px)}.ai-zzz i:nth-child(3){transform:translate(12px,-24px)}}
+
 /* AUTH: satu kartu di atas jalan raya malam; tab memakai garis oranye yang sama dengan navbar */
 .site-header.is-immersive{position:absolute;inset:0 0 auto;border:0;background:none;color:#fff}
 .is-immersive .brand-caption{color:#c3cddc}

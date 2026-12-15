@@ -55,6 +55,7 @@
     </div>
 
     <main id="main" data-swap="main" @if(session('_flash.old')) data-flash @endif>
+        <x-bot-cue />
         {{ $slot }}
     </main>
 

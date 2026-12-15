@@ -218,6 +218,7 @@
             setLoading(false);
             runPageScripts();
             focusHeading();
+            document.dispatchEvent(new CustomEvent('page:visit'));
             preloadStaticPages();
         } catch (error) {
             if (id === visitId) location.replace(url);
