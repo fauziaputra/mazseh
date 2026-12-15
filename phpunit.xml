@@ -33,5 +33,6 @@
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="GEMINI_API_KEY" value=""/>
+        <env name="TWO_FACTOR_DEMO_MODE" value="off"/>
     </php>
 </phpunit>

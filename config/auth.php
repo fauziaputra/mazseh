@@ -114,4 +114,26 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Two-Factor Authentication Demo Mode
+    |--------------------------------------------------------------------------
+    |
+    | Modes:
+    | - "off"     : Strict 2FA for all accounts (default for production).
+    | - "preview" : Show a 1-click 6-digit code helper ONLY for whitelisted demo emails.
+    | - "bypass"  : Skip 2FA challenge ONLY for whitelisted demo emails.
+    |
+    */
+
+    'two_factor' => [
+        'demo_mode' => env('TWO_FACTOR_DEMO_MODE', 'off'),
+        'demo_emails' => preg_split(
+            '/\s*,\s*/',
+            strtolower(trim((string) env('TWO_FACTOR_DEMO_EMAILS', 'admin@mazseh.demo,kasir@mazseh.demo,pelanggan@mazseh.demo'))),
+            -1,
+            PREG_SPLIT_NO_EMPTY
+        ) ?: [],
+    ],
+
 ];

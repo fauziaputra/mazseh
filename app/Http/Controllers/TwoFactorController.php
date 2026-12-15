@@ -50,7 +50,18 @@ class TwoFactorController extends Controller
             ? RateLimiter::availableIn('2fa-otp-resend|'.$user->id)
             : 0;
 
-        $devOtpPreview = $mode === 'email_otp' && $this->twoFactor->shouldShowDevOtpBanner()
+        $demoCodePreview = null;
+
+        if ($this->twoFactor->shouldShowDemoCodePreview($user)) {
+            if ($mode === 'email_otp') {
+                $sessionDemoOtp = $request->session()->get('two_factor.demo_otp_preview');
+                $demoCodePreview = is_string($sessionDemoOtp) && $sessionDemoOtp !== '' ? $sessionDemoOtp : null;
+            } elseif ($mode === 'totp_challenge' && $user->hasConfirmedTotp()) {
+                $demoCodePreview = $this->twoFactor->getCurrentTotpCode((string) $user->two_factor_secret);
+            }
+        }
+
+        $devOtpPreview = $demoCodePreview === null && $mode === 'email_otp' && $this->twoFactor->shouldShowDevOtpBanner()
             ? $request->session()->get('two_factor.dev_otp_preview')
             : null;
 
@@ -59,6 +70,7 @@ class TwoFactorController extends Controller
             'maskedEmail' => $this->twoFactor->maskEmail($user->email),
             'cooldownSeconds' => $cooldownSeconds,
             'devOtpPreview' => is_string($devOtpPreview) ? $devOtpPreview : null,
+            'demoCodePreview' => $demoCodePreview,
             'trustedDeviceHours' => $this->twoFactor->trustedDeviceHoursFor($user),
         ]);
     }
@@ -187,12 +199,19 @@ class TwoFactorController extends Controller
         }
 
         RateLimiter::hit($key, TwoFactorService::EMAIL_OTP_RESEND_SECONDS);
-        $plainOtp = $this->twoFactor->issueEmailOtp($user);
+        $isDemoPreview = $this->twoFactor->shouldShowDemoCodePreview($user);
+        $plainOtp = $this->twoFactor->issueEmailOtp($user, $this->twoFactor->shouldSkipDemoEmailDelivery($user));
 
         $request->session()->put(
             'two_factor.expires_at',
             now()->addMinutes(TwoFactorService::CHALLENGE_SESSION_TTL_MINUTES)->timestamp
         );
+
+        if ($isDemoPreview) {
+            $request->session()->put('two_factor.demo_otp_preview', $plainOtp);
+        } else {
+            $request->session()->forget('two_factor.demo_otp_preview');
+        }
 
         if ($this->twoFactor->shouldShowDevOtpBanner()) {
             $request->session()->put('two_factor.dev_otp_preview', $plainOtp);

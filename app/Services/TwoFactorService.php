@@ -38,6 +38,12 @@ class TwoFactorService
 
     public const TRUSTED_DEVICE_HOURS_STAFF = 12;
 
+    public const DEMO_MODE_OFF = 'off';
+
+    public const DEMO_MODE_PREVIEW = 'preview';
+
+    public const DEMO_MODE_BYPASS = 'bypass';
+
     /**
      * Alfabet tidak ambigu untuk kode pemulihan (hindari 0/O dan 1/I).
      */
@@ -153,7 +159,8 @@ class TwoFactorService
 
         $google2fa = new Google2FA;
         $currentSlice = (int) floor(now()->timestamp / $google2fa->getKeyRegeneration());
-        $oldSlice = $user->two_factor_last_used_slice ?? 0;
+        $isDemoPreview = $this->shouldShowDemoCodePreview($user);
+        $oldSlice = $isDemoPreview ? 0 : ($user->two_factor_last_used_slice ?? 0);
 
         $newSlice = $google2fa->verifyKeyNewer(
             (string) $user->two_factor_secret,
@@ -167,9 +174,11 @@ class TwoFactorService
             return false;
         }
 
-        $user->forceFill([
-            'two_factor_last_used_slice' => $newSlice,
-        ])->save();
+        if (! $isDemoPreview) {
+            $user->forceFill([
+                'two_factor_last_used_slice' => $newSlice,
+            ])->save();
+        }
 
         return true;
     }
@@ -296,9 +305,9 @@ class TwoFactorService
     }
 
     /**
-     * Terbitkan OTP Email 6 digit baru (hanguskan OTP lama, simpan ter-hash di DB, kirim email).
+     * Terbitkan OTP Email 6 digit baru (hanguskan OTP lama, simpan ter-hash di DB, kirim email bila tidak dilewati).
      */
-    public function issueEmailOtp(User $user): string
+    public function issueEmailOtp(User $user, bool $skipMailDelivery = false): string
     {
         TwoFactorEmailCode::query()
             ->where('user_id', $user->id)
@@ -315,11 +324,13 @@ class TwoFactorService
             'created_at' => now(),
         ]);
 
-        Mail::to($user->email)->send(new TwoFactorEmailOtpMail(
-            $user,
-            $plainCode,
-            self::EMAIL_OTP_TTL_MINUTES
-        ));
+        if (! $skipMailDelivery) {
+            Mail::to($user->email)->send(new TwoFactorEmailOtpMail(
+                $user,
+                $plainCode,
+                self::EMAIL_OTP_TTL_MINUTES
+            ));
+        }
 
         return $plainCode;
     }
@@ -428,6 +439,88 @@ class TwoFactorService
     public function shouldShowDevOtpBanner(): bool
     {
         return app()->environment('local') && config('mail.default') === 'log';
+    }
+
+    /**
+     * Ambil mode evaluasi demo 2FA yang aktif di konfigurasi ('off', 'preview', atau 'bypass').
+     */
+    public function demoMode(): string
+    {
+        $mode = strtolower(trim((string) config('auth.two_factor.demo_mode', self::DEMO_MODE_OFF)));
+
+        return in_array($mode, [self::DEMO_MODE_PREVIEW, self::DEMO_MODE_BYPASS], true)
+            ? $mode
+            : self::DEMO_MODE_OFF;
+    }
+
+    /**
+     * Cek apakah pengguna termasuk dalam daftar email akun demo 2FA yang diizinkan di konfigurasi.
+     */
+    public function isDemoTwoFactorAccount(User $user): bool
+    {
+        if ($this->demoMode() === self::DEMO_MODE_OFF) {
+            return false;
+        }
+
+        /** @var list<string> $demoEmails */
+        $demoEmails = config('auth.two_factor.demo_emails', []);
+
+        return in_array(strtolower(trim($user->email)), $demoEmails, true);
+    }
+
+    /**
+     * Cek apakah akun demo boleh langsung melewati tantangan 2FA (mode TWO_FACTOR_DEMO_MODE=bypass).
+     */
+    public function shouldBypassTwoFactorForDemo(User $user): bool
+    {
+        return $this->demoMode() === self::DEMO_MODE_BYPASS && $this->isDemoTwoFactorAccount($user);
+    }
+
+    /**
+     * Cek apakah akun demo menampilkan preview kode 6 digit 1-klik di halaman verifikasi (mode TWO_FACTOR_DEMO_MODE=preview).
+     */
+    public function shouldShowDemoCodePreview(User $user): bool
+    {
+        return $this->demoMode() === self::DEMO_MODE_PREVIEW && $this->isDemoTwoFactorAccount($user);
+    }
+
+    /**
+     * Pastikan akun staf demo sudah memiliki TOTP aktif bawaan pada mode preview agar juri tidak saling mengunci.
+     */
+    public function ensureDemoTotpReady(User $user): void
+    {
+        if (! $this->shouldShowDemoCodePreview($user) || ! $user->usesTotpTwoFactor() || $user->hasConfirmedTotp()) {
+            return;
+        }
+
+        $secret = $this->generateTotpSecret();
+        $generated = $this->generateRecoveryCodesPair();
+
+        $user->forceFill([
+            'two_factor_secret' => $secret,
+            'two_factor_recovery_codes' => json_encode($generated['hashed'], JSON_THROW_ON_ERROR),
+            'two_factor_confirmed_at' => now(),
+            'two_factor_last_used_slice' => null,
+        ])->save();
+    }
+
+    /**
+     * Hitung kode 6 digit TOTP yang sedang berlaku pada waktu sekarang untuk secret tertentu.
+     */
+    public function getCurrentTotpCode(string $secret): string
+    {
+        $google2fa = new Google2FA;
+        $currentSlice = (int) floor(now()->timestamp / $google2fa->getKeyRegeneration());
+
+        return $google2fa->oathTotp($secret, $currentSlice);
+    }
+
+    /**
+     * Cek apakah pengiriman email SMTP untuk akun demo berakhiran .demo sebaiknya dilewati agar tidak menimbulkan bounce.
+     */
+    public function shouldSkipDemoEmailDelivery(User $user): bool
+    {
+        return $this->shouldShowDemoCodePreview($user) && str_ends_with(strtolower(trim($user->email)), '.demo');
     }
 
     /**

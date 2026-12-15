@@ -67,18 +67,7 @@ class TwoFactorAuthenticationTest extends TestCase
         $this->get(route('profile.edit'))->assertRedirect(route('login'));
         session()->forget('url.intended');
 
-        $capturedOtp = null;
-        Mail::assertSent(TwoFactorEmailOtpMail::class, function (TwoFactorEmailOtpMail $mail) use ($pelanggan, &$capturedOtp): bool {
-            if ($mail->hasTo($pelanggan->email)) {
-                $capturedOtp = $mail->otpCode;
-
-                return true;
-            }
-
-            return false;
-        });
-
-        $this->assertNotNull($capturedOtp);
+        $capturedOtp = $this->captureSentEmailOtp($pelanggan);
         $this->assertMatchesRegularExpression('/^\d{6}$/', $capturedOtp);
 
         // Kode OTP di database wajib ter-hash, bukan plaintext
@@ -125,18 +114,7 @@ class TwoFactorAuthenticationTest extends TestCase
             'password' => 'Rahasia123',
         ])->assertRedirect(route('two-factor.challenge'));
 
-        $firstOtp = null;
-        Mail::assertSent(TwoFactorEmailOtpMail::class, function (TwoFactorEmailOtpMail $mail) use ($pelanggan, &$firstOtp): bool {
-            if ($mail->hasTo($pelanggan->email)) {
-                $firstOtp = $mail->otpCode;
-
-                return true;
-            }
-
-            return false;
-        });
-
-        $this->assertNotNull($firstOtp);
+        $firstOtp = $this->captureSentEmailOtp($pelanggan);
         $wrongCode = $firstOtp === '000000' ? '111111' : '000000';
 
         // 1. Salah 4 kali -> ditolak dengan sisa percobaan dan tercatat LOGIN_FAILED
@@ -186,18 +164,7 @@ class TwoFactorAuthenticationTest extends TestCase
                 ->assertRedirect(route('two-factor.challenge'))
                 ->assertSessionHas('status');
 
-            $secondOtp = null;
-            Mail::assertSent(TwoFactorEmailOtpMail::class, function (TwoFactorEmailOtpMail $mail) use ($pelanggan, &$secondOtp): bool {
-                if ($mail->hasTo($pelanggan->email)) {
-                    $secondOtp = $mail->otpCode;
-
-                    return true;
-                }
-
-                return false;
-            });
-
-            $this->assertNotNull($secondOtp);
+            $secondOtp = $this->captureSentEmailOtp($pelanggan);
 
             // Majukan 6 menit (> 5 menit TTL OTP, masih dalam 10 menit challenge session)
             $this->travel(6)->minutes();
@@ -561,16 +528,7 @@ class TwoFactorAuthenticationTest extends TestCase
                 'password' => 'Rahasia123',
             ])->assertRedirect(route('two-factor.challenge'));
 
-        $otp = null;
-        Mail::assertSent(TwoFactorEmailOtpMail::class, function (TwoFactorEmailOtpMail $mail) use ($pelanggan, &$otp): bool {
-            if ($mail->hasTo($pelanggan->email)) {
-                $otp = $mail->otpCode;
-
-                return true;
-            }
-
-            return false;
-        });
+        $otp = $this->captureSentEmailOtp($pelanggan);
 
         $verifyResponse = $this->withHeader('User-Agent', 'Browser-A/1.0')
             ->post(route('two-factor.challenge.verify'), ['code' => $otp]);
@@ -744,5 +702,174 @@ class TwoFactorAuthenticationTest extends TestCase
         } finally {
             $this->travelBack();
         }
+    }
+
+    /**
+     * Mode evaluasi demo "preview" menampilkan kode 1-klik khusus akun demo (tanpa saling mengunci juri) dan tidak pernah bocor ke akun real.
+     */
+    public function test_mode_evaluasi_demo_preview_menampilkan_kode_khusus_akun_demo_tanpa_membocorkan_akun_real(): void
+    {
+        $demoCustomerEmail = 'demo-cust-'.Str::lower(Str::random(5)).'@mazseh.demo';
+        $demoAdminEmail = 'demo-admin-'.Str::lower(Str::random(5)).'@mazseh.demo';
+        $realCustomerEmail = 'real-cust-'.Str::lower(Str::random(5)).'@gmail.com';
+
+        $demoCustomer = User::factory()->create([
+            'role' => 'pelanggan',
+            'email' => $demoCustomerEmail,
+            'password' => Hash::make('Rahasia123'),
+        ]);
+        $demoAdmin = User::factory()->create([
+            'role' => 'admin',
+            'email' => $demoAdminEmail,
+            'password' => Hash::make('Rahasia123'),
+        ]);
+        $realCustomer = User::factory()->create([
+            'role' => 'pelanggan',
+            'email' => $realCustomerEmail,
+            'password' => Hash::make('Rahasia123'),
+        ]);
+
+        config([
+            'auth.two_factor.demo_mode' => TwoFactorService::DEMO_MODE_PREVIEW,
+            'auth.two_factor.demo_emails' => [$demoCustomerEmail, $demoAdminEmail],
+        ]);
+
+        // 1. Pelanggan .demo -> masuk /2fa/verifikasi, tanpa spam SMTP bounce, tampil kode preview, dan bisa login
+        Mail::fake();
+        $this->post(route('login.post'), [
+            'email' => $demoCustomerEmail,
+            'password' => 'Rahasia123',
+        ])->assertRedirect(route('two-factor.challenge'));
+        $this->assertGuest();
+        Mail::assertNothingSent();
+
+        $custChallenge = $this->get(route('two-factor.challenge'))
+            ->assertOk()
+            ->assertSee('Mode Evaluasi Akun Demo')
+            ->assertSee('Isi Kode Otomatis');
+
+        $demoOtp = (string) $custChallenge->viewData('demoCodePreview');
+        $this->assertMatchesRegularExpression('/^\d{6}$/', $demoOtp);
+        $custChallenge->assertSee($demoOtp);
+
+        $this->post(route('two-factor.challenge.verify'), ['code' => $demoOtp])
+            ->assertRedirect(route('home'));
+        $this->assertAuthenticatedAs($demoCustomer);
+
+        $this->post(route('logout'));
+
+        // 2. Admin .demo tanpa TOTP sebelumnya -> otomatis disiapkan, langsung ke /2fa/verifikasi (bukan /2fa/setup), tidak saling mengunci 2 juri
+        $this->assertFalse($demoAdmin->hasConfirmedTotp());
+
+        $this->post(route('login.post'), [
+            'email' => $demoAdminEmail,
+            'password' => 'Rahasia123',
+        ])->assertRedirect(route('two-factor.challenge'));
+        $this->assertGuest();
+
+        $adminChallenge = $this->get(route('two-factor.challenge'))
+            ->assertOk()
+            ->assertSee('Mode Evaluasi Akun Demo')
+            ->assertSee('Isi Kode Otomatis');
+
+        $demoTotp = (string) $adminChallenge->viewData('demoCodePreview');
+        $this->assertMatchesRegularExpression('/^\d{6}$/', $demoTotp);
+
+        // Juri 1 masuk dengan kode TOTP demo
+        $this->post(route('two-factor.challenge.verify'), ['code' => $demoTotp])
+            ->assertRedirect(route('admin.dashboard'));
+        $this->assertAuthenticatedAs($demoAdmin);
+
+        // Juri 2 masuk dari perangkat berbeda di jendela 30 detik yang sama dengan kode yang sama -> tetap bisa masuk
+        $this->post(route('logout'));
+        $demoAdmin->twoFactorTrustedDevices()->delete();
+
+        $this->post(route('login.post'), [
+            'email' => $demoAdminEmail,
+            'password' => 'Rahasia123',
+        ])->assertRedirect(route('two-factor.challenge'));
+
+        $this->post(route('two-factor.challenge.verify'), ['code' => $demoTotp])
+            ->assertRedirect(route('admin.dashboard'));
+        $this->assertAuthenticatedAs($demoAdmin);
+
+        $this->post(route('logout'));
+
+        // 3. Akun pelanggan real -> TIDAK boleh menampilkan banner demo dan tetap kirim email OTP sungguhan
+        Mail::fake();
+        $this->post(route('login.post'), [
+            'email' => $realCustomerEmail,
+            'password' => 'Rahasia123',
+        ])->assertRedirect(route('two-factor.challenge'));
+
+        $realOtp = $this->captureSentEmailOtp($realCustomer);
+        $this->get(route('two-factor.challenge'))
+            ->assertOk()
+            ->assertDontSee('Mode Evaluasi Akun Demo')
+            ->assertDontSee($realOtp);
+    }
+
+    /**
+     * Mode evaluasi demo "bypass" hanya melewati 2FA untuk email demo terdaftar, sedangkan akun real tetap wajib 2FA.
+     */
+    public function test_mode_evaluasi_demo_bypass_hanya_melewati_2fa_untuk_akun_demo(): void
+    {
+        Mail::fake();
+
+        $demoEmail = 'bypass-demo-'.Str::lower(Str::random(5)).'@mazseh.demo';
+        $realEmail = 'bypass-real-'.Str::lower(Str::random(5)).'@gmail.com';
+
+        $demoUser = User::factory()->create([
+            'role' => 'pelanggan',
+            'email' => $demoEmail,
+            'password' => Hash::make('Rahasia123'),
+        ]);
+        $realUser = User::factory()->create([
+            'role' => 'pelanggan',
+            'email' => $realEmail,
+            'password' => Hash::make('Rahasia123'),
+        ]);
+
+        config([
+            'auth.two_factor.demo_mode' => TwoFactorService::DEMO_MODE_BYPASS,
+            'auth.two_factor.demo_emails' => [$demoEmail],
+        ]);
+
+        // Akun demo langsung masuk tanpa OTP
+        $this->post(route('login.post'), [
+            'email' => $demoEmail,
+            'password' => 'Rahasia123',
+        ])->assertRedirect(route('home'));
+        $this->assertAuthenticatedAs($demoUser);
+        Mail::assertNothingSent();
+
+        $this->post(route('logout'));
+
+        // Akun real tetap wajib melewati OTP Email 2FA
+        $this->post(route('login.post'), [
+            'email' => $realEmail,
+            'password' => 'Rahasia123',
+        ])->assertRedirect(route('two-factor.challenge'));
+        $this->assertGuest();
+
+        Mail::assertSent(TwoFactorEmailOtpMail::class, function (TwoFactorEmailOtpMail $mail) use ($realUser): bool {
+            return $mail->hasTo($realUser->email);
+        });
+    }
+
+    /**
+     * Ambil kode OTP Email 6 digit yang dikirimkan ke pengguna tertentu pada Mail::fake().
+     */
+    private function captureSentEmailOtp(User $user): string
+    {
+        /** @var TwoFactorEmailOtpMail|null $mail */
+        $mail = Mail::sent(
+            TwoFactorEmailOtpMail::class,
+            fn (TwoFactorEmailOtpMail $mailable): bool => $mailable->hasTo($user->email)
+        )->last();
+
+        $this->assertInstanceOf(TwoFactorEmailOtpMail::class, $mail);
+
+        return $mail->otpCode;
     }
 }

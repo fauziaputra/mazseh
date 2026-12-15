@@ -58,7 +58,7 @@ class AuthController extends Controller
                 ->with('status', 'Akun Anda dinonaktifkan karena tidak aktif lebih dari 30 hari. Tautan aktivasi telah dikirim ke email Anda.');
         }
 
-        if ($this->twoFactor->hasValidTrustedDevice($user, $request)) {
+        if ($this->twoFactor->shouldBypassTwoFactorForDemo($user) || $this->twoFactor->hasValidTrustedDevice($user, $request)) {
             Auth::login($user, $request->boolean('remember'));
             $request->session()->regenerate();
             $this->accountLifecycle->touchActivity($user, force: true);
@@ -72,6 +72,8 @@ class AuthController extends Controller
             return redirect()->intended($defaultDestination)
                 ->with('success', 'Selamat datang kembali, '.$user->name.'!');
         }
+
+        $this->twoFactor->ensureDemoTotpReady($user);
 
         if ($user->usesTotpTwoFactor()) {
             $mode = $user->hasConfirmedTotp() ? 'totp_challenge' : 'totp_setup';
@@ -98,8 +100,15 @@ class AuthController extends Controller
             return redirect()->route('two-factor.challenge');
         }
 
-        $plainOtp = $this->twoFactor->issueEmailOtp($user);
+        $isDemoPreview = $this->twoFactor->shouldShowDemoCodePreview($user);
+        $plainOtp = $this->twoFactor->issueEmailOtp($user, $this->twoFactor->shouldSkipDemoEmailDelivery($user));
         RateLimiter::hit('2fa-otp-resend|'.$user->id, TwoFactorService::EMAIL_OTP_RESEND_SECONDS);
+
+        if ($isDemoPreview) {
+            $request->session()->put('two_factor.demo_otp_preview', $plainOtp);
+        } else {
+            $request->session()->forget('two_factor.demo_otp_preview');
+        }
 
         if ($this->twoFactor->shouldShowDevOtpBanner()) {
             $request->session()->put('two_factor.dev_otp_preview', $plainOtp);

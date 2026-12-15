@@ -18,6 +18,30 @@
         </div>
     @endif
 
+    @if(! empty($demoCodePreview))
+        <div class="notice warning error-summary" style="margin-bottom:16px; align-items:flex-start;" role="note">
+            <x-icon name="spark" />
+            <div class="grow">
+                <strong>Mode Evaluasi Akun Demo</strong>
+                <p class="small" style="color:inherit; margin-top:4px;">
+                    Kode {{ $isEmailOtp ? 'OTP Email' : 'Authenticator (TOTP)' }} aktif:
+                    <code style="font-size:15px; font-weight:700; letter-spacing:0.12em;">{{ $demoCodePreview }}</code>
+                </p>
+                <div class="inline-actions" style="margin-top:8px;">
+                    <button
+                        type="button"
+                        id="btn-fill-demo-2fa"
+                        class="btn btn-dark btn-small"
+                        data-demo-code="{{ $demoCodePreview }}"
+                    >Isi Kode Otomatis</button>
+                </div>
+                <p class="tiny" style="color:inherit; opacity:0.85; margin-top:6px;">
+                    Khusus akun demo evaluasi. Akun baru yang didaftarkan tetap menjalankan 2FA penuh.
+                </p>
+            </div>
+        </div>
+    @endif
+
     @if($isEmailOtp)
         @if($devOtpPreview)
             <div class="notice error-summary" style="margin-bottom:16px;">
@@ -190,6 +214,24 @@
 
                 tabTotp.addEventListener('click', () => setRecoveryMode(false));
                 tabRecovery.addEventListener('click', () => setRecoveryMode(true));
+
+                const fillDemoBtn = document.getElementById('btn-fill-demo-2fa');
+                if (fillDemoBtn) {
+                    fillDemoBtn.addEventListener('click', () => {
+                        setRecoveryMode(false);
+                        totpInput.value = fillDemoBtn.dataset.demoCode || '';
+                        totpInput.focus();
+                    });
+                }
+            } else {
+                const fillDemoBtn = document.getElementById('btn-fill-demo-2fa');
+                const otpInput = document.getElementById('otp-code');
+                if (fillDemoBtn && otpInput) {
+                    fillDemoBtn.addEventListener('click', () => {
+                        otpInput.value = fillDemoBtn.dataset.demoCode || '';
+                        otpInput.focus();
+                    });
+                }
             }
         })();
     </script>
