@@ -93,6 +93,9 @@ Route::middleware('auth')->group(function () {
     // Alur pemesanan khusus akun pelanggan (akun staf dikembalikan ke panelnya)
     Route::middleware('customer')->group(function () {
         // Customer Checkout Flow
+        Route::get('/checkout/reverse-geocode', [CheckoutController::class, 'reverseGeocode'])
+            ->middleware('throttle:reverse-geocode')
+            ->name('checkout.reverse-geocode');
         Route::get('/checkout/{slug}', [CheckoutController::class, 'create'])->name('checkout.create');
         Route::post('/checkout/{slug}', [CheckoutController::class, 'store'])->name('checkout.store');
 

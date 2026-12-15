@@ -8,7 +8,9 @@ use App\Models\User;
 use App\Notifications\DocumentReuploadRequestedNotification;
 use App\Notifications\DocumentVerificationStatusNotification;
 use App\Services\DocumentSecurityService;
+use App\Services\ReverseGeocodingService;
 use App\Services\TransaksiService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -19,7 +21,41 @@ class CheckoutController extends Controller
     public function __construct(
         public TransaksiService $transaksiService,
         public DocumentSecurityService $documentSecurity,
+        public ReverseGeocodingService $reverseGeocoding,
     ) {}
+
+    /**
+     * Terjemahkan koordinat GPS menjadi alamat teks untuk mengisi titik jemput otomatis.
+     */
+    public function reverseGeocode(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
+        ]);
+
+        $latitude = (float) $validated['latitude'];
+        $longitude = (float) $validated['longitude'];
+        $resolved = $this->reverseGeocoding->resolveAddress($latitude, $longitude);
+
+        if ($resolved === null) {
+            return response()->json([
+                'ok' => false,
+                'address' => null,
+                'latitude' => number_format($latitude, 6, '.', ''),
+                'longitude' => number_format($longitude, 6, '.', ''),
+                'message' => 'Alamat otomatis tidak ditemukan. Koordinat GPS tetap tersimpan—silakan lengkapi alamat secara manual.',
+            ]);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'address' => $resolved['address'],
+            'latitude' => number_format($latitude, 6, '.', ''),
+            'longitude' => number_format($longitude, 6, '.', ''),
+            'source' => $resolved['source'],
+        ]);
+    }
 
     /**
      * Tampilkan halaman checkout 3 langkah untuk mobil yang dipilih.
@@ -62,8 +98,8 @@ class CheckoutController extends Controller
             'opsi_pengemudi' => ['required', 'in:Lepas kunci,Dengan sopir'],
             'metode_pengambilan' => ['required', 'string'],
             'titik_jemput' => ['required', 'string', 'max:500'],
-            'latitude' => ['nullable', 'string', 'max:50'],
-            'longitude' => ['nullable', 'string', 'max:50'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'name' => ['required', 'string', 'max:80'],
             'phone' => ['required', 'string', 'max:30'],
             'sim_number' => ['required', 'string', 'max:50'],

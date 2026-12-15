@@ -47,4 +47,10 @@ return [
         'admin_number' => env('WHATSAPP_ADMIN_NUMBER', '6285785180423'),
     ],
 
+    'nominatim' => [
+        'endpoint' => env('NOMINATIM_ENDPOINT', 'https://nominatim.openstreetmap.org/reverse'),
+        'user_agent' => env('NOMINATIM_USER_AGENT', 'MAZSEH-Rental/1.0'),
+        'timeout' => (int) env('NOMINATIM_TIMEOUT', 5),
+    ],
+
 ];

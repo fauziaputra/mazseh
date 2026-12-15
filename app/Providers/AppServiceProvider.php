@@ -74,6 +74,13 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(1)->by('2fa-resend|'.$pendingId.'|'.$request->ip());
         });
 
+        // Batasi permintaan reverse geocoding GPS maksimal 20 kali per menit per pengguna/IP
+        RateLimiter::for('reverse-geocode', function (Request $request): Limit {
+            $key = $request->user()?->id ? 'user:'.$request->user()->id : 'ip:'.$request->ip();
+
+            return Limit::perMinute(20)->by($key);
+        });
+
         // Bagikan ringkasan notifikasi in-app & peringatan dokumen khusus pelanggan ke header dan layout
         View::composer(['components.header', 'components.layouts.app'], function (BladeView $view): void {
             /** @var User|null $user */
