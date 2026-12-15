@@ -67,7 +67,7 @@ dialog{max-width:560px;width:calc(100% - 32px);border:1px solid var(--line);padd
 .is-immersive .icon-btn{border-color:#ffffff40;background:#0b1120b3}
 @media(min-width:768px){.is-immersive .header-actions{min-width:143px}}
 .is-immersive+[data-swap=flash]{display:none}
-.auth-wrap{display:flex;justify-content:center;align-items:flex-start;min-height:100dvh;padding:128px 24px 72px;background:#090d18 url(/assets/malam.webp) center/cover no-repeat}
+.auth-wrap{position:relative;isolation:isolate;overflow:clip;display:flex;justify-content:center;align-items:flex-start;min-height:100dvh;padding:128px 24px 72px;background:#090d18 url(/assets/malam.webp) center/cover no-repeat}
 .auth-card{width:100%;max-width:496px;padding:0 48px 44px;border-radius:20px;background:#fff;box-shadow:0 40px 100px -20px #000c}
 .auth-tabs{display:grid;grid-template-columns:1fr 1fr;margin:0 -48px 32px;border-bottom:1px solid var(--line)}
 .auth-tabs a{position:relative;display:grid;place-items:center;min-height:60px;border-radius:20px 20px 0 0;color:var(--sub);font-size:15px;font-weight:600}
@@ -401,3 +401,11 @@ a.fleet-summary{color:var(--ink)}
 @keyframes page-out{to{opacity:0;transform:translateY(-6px)}}
 @keyframes page-in{from{opacity:0;transform:translateY(12px)}}
 @media(prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
+
+/* PARTIKEL LAMPU KOTA DI LATAR LOGIN/DAFTAR: hanya opacity & transform agar dikerjakan GPU, tanpa aset tambahan */
+.auth-particles{position:absolute;inset:0;z-index:-1;pointer-events:none;container-type:size}
+.auth-particles-frame{position:absolute;left:50%;top:50%;width:max(100cqw,177.78cqh);height:max(100cqh,56.25cqw);transform:translate(-50%,-50%)}
+.auth-particles span{position:absolute;left:var(--x);top:var(--y);width:5px;height:5px;margin:-2.5px;border-radius:50%;background:#ffe2b8;box-shadow:0 0 8px 2px #ffaa5a8c;opacity:.2;animation:auth-twinkle 4s var(--delay) ease-in-out infinite}
+@keyframes auth-twinkle{50%{opacity:1;transform:scale(1.4)}}
+@media(max-width:767px){.auth-particles-frame{left:calc((100% - 746.67px) * .96);top:0;width:746.67px;height:420px;transform:none}}
+@media(prefers-reduced-motion:reduce){.auth-particles{display:none}}
