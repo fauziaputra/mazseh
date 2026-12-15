@@ -157,7 +157,7 @@
             <div class="contact-banner">
                 <div>
                     <h2>Ada rencana, tapi belum yakin pilih mobil yang mana?</h2>
-                    <p>Tanya tim kami, atau Asisten AI MAZSEH di pojok kanan bawah.</p>
+                    <p>Tanya tim kami, atau Maz Bot di pojok kanan bawah.</p>
                 </div>
                 <a href="{{ route('contact') }}" class="btn btn-dark">
                     <span>Hubungi MAZSEH</span>

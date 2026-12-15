@@ -48,7 +48,7 @@
                         ['admin.users.index', ['admin.users.*'], 'users', 'Pengguna', $pendingDocumentCount],
                         ['admin.laporan.index', ['admin.laporan.*'], 'receipt', 'Laporan', 0],
                         ['admin.logs.index', ['admin.logs.*'], 'shield', 'Audit Log', 0],
-                        ['admin.chat-ai.index', ['admin.chat-ai.*'], 'spark', 'Chat AI', 0],
+                        ['admin.chat-ai.index', ['admin.chat-ai.*'], 'spark', 'Maz Bot', 0],
                     ] as [$routeName, $patterns, $icon, $label, $count])
                         <a href="{{ route($routeName) }}" class="sidebar-link {{ request()->routeIs(...$patterns) ? 'active' : '' }}" @if(request()->routeIs(...$patterns)) aria-current="page" @endif>
                             <x-icon :name="$icon" />

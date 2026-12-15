@@ -276,7 +276,7 @@ class AiChatbotTest extends TestCase
         $response->assertStatus(200);
         $response->assertJsonPath(
             'reply',
-            'Maaf, sebagai asisten MAZSEH saya hanya dapat membantu Anda seputar informasi rental mobil kami.'
+            'Maaf, sebagai Maz Bot dari MAZSEH saya hanya dapat membantu Anda seputar informasi rental mobil kami.'
         );
         $response->assertJsonPath('status', 'diselesaikan_ai');
         $response->assertJsonPath('recommended_cars', []);
@@ -289,7 +289,7 @@ class AiChatbotTest extends TestCase
         $mathResponse->assertStatus(200);
         $mathResponse->assertJsonPath(
             'reply',
-            'Maaf, sebagai asisten MAZSEH saya hanya dapat membantu Anda seputar informasi rental mobil kami.'
+            'Maaf, sebagai Maz Bot dari MAZSEH saya hanya dapat membantu Anda seputar informasi rental mobil kami.'
         );
     }
 

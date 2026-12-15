@@ -32,7 +32,7 @@
             <div>
                 <x-icon name="spark" style="--od-icon-size:24px; color:var(--orange);" />
                 <h3 style="margin-top:12px;">Teknologi Cerdas</h3>
-                <p>Didukung asisten AI 24/7 untuk konsultasi rekomendasi armada dan integrasi WhatsApp instan dengan staf customer service kami.</p>
+                <p>Didukung Maz Bot, asisten AI 24/7, untuk konsultasi rekomendasi armada dan integrasi WhatsApp instan dengan staf customer service kami.</p>
             </div>
         </div>
 

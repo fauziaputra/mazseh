@@ -8,17 +8,17 @@
     ];
 @endphp
 
-<button type="button" class="ai-fab" id="ai-chat-toggle" aria-label="Buka Asisten AI MAZSEH" aria-controls="ai-chat-window" aria-expanded="false" title="Tanya Asisten MAZSEH">
+<button type="button" class="ai-fab" id="ai-chat-toggle" aria-label="Buka Maz Bot" aria-controls="ai-chat-window" aria-expanded="false" title="Tanya Maz Bot">
     <x-chat-mark />
 </button>
 
 <section class="ai-window" id="ai-chat-window" data-state="closed" role="dialog" aria-modal="false" aria-labelledby="ai-chat-title" inert>
     <header class="ai-header">
-        <button type="button" class="ai-pet" aria-label="Elus robot MAZSEH" title="Elus aku">
+        <button type="button" class="ai-pet" aria-label="Elus Maz Bot" title="Elus aku">
             <x-chat-mark pettable />
         </button>
         <div class="ai-header-text">
-            <strong id="ai-chat-title">Asisten MAZSEH</strong>
+            <strong id="ai-chat-title">Maz Bot</strong>
             <span><span aria-hidden="true"></span><span class="online-text"> Online</span> &middot; siap 24 jam</span>
         </div>
         <div class="ai-header-actions">
@@ -33,10 +33,10 @@
 
     <div class="ai-body" id="ai-chat-body" aria-live="polite">
         <div class="ai-welcome">
-            <button type="button" class="ai-pet" aria-label="Elus robot MAZSEH" title="Elus aku">
+            <button type="button" class="ai-pet" aria-label="Elus Maz Bot" title="Elus aku">
                 <x-chat-mark pettable />
             </button>
-            <h2>Halo! Mau ke mana hari ini?</h2>
+            <h2>Halo, saya Maz Bot! Mau ke mana hari ini?</h2>
             <p>Tanyakan rekomendasi mobil, ketersediaan unit, tarif, atau syarat sewa. Saya jawab dalam hitungan detik.</p>
         </div>
 
@@ -124,8 +124,8 @@ document.addEventListener('DOMContentLoaded', function () {
         windowEl.dataset.state = isOpen ? 'open' : 'closed';
         windowEl.toggleAttribute('inert', !isOpen);
         toggle.setAttribute('aria-expanded', String(isOpen));
-        toggle.setAttribute('aria-label', isOpen ? 'Tutup Asisten AI MAZSEH' : 'Buka Asisten AI MAZSEH');
-        toggle.title = isOpen ? 'Tutup chat' : 'Tanya Asisten MAZSEH';
+        toggle.setAttribute('aria-label', isOpen ? 'Tutup Maz Bot' : 'Buka Maz Bot');
+        toggle.title = isOpen ? 'Tutup chat' : 'Tanya Maz Bot';
         rememberOpenState(isOpen);
 
         if (isOpen) {
@@ -385,7 +385,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function appendTypingIndicator() {
         const bubble = document.createElement('div');
         bubble.className = 'ai-bubble bot ai-typing';
-        bubble.setAttribute('aria-label', 'Asisten sedang mengetik');
+        bubble.setAttribute('aria-label', 'Maz Bot sedang mengetik');
         bubble.innerHTML = '<span></span><span></span><span></span>';
         return appendRow('bot', bubble);
     }
