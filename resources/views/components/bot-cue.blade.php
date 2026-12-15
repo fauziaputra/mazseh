@@ -31,16 +31,21 @@
         $cue = ['worried', 'Waduh, ada yang belum pas. Cek pesan merahnya ya.'];
     } else {
         $cue = match ($route) {
-            'home' => ['wave', "{$greeting}! Aku Maz Bot. Mau cari mobil untuk ke mana?", 'home'],
-            'catalog.index' => ['wave', 'Bingung pilih mobil? Ceritakan rencanamu, aku bantu carikan.', 'catalog'],
-            'catalog.show' => ['wave', 'Mau tanya soal mobil ini? Klik aku saja.', 'car'],
-            'checkout.create' => ['cheer', 'Sebentar lagi berangkat! Isi datanya pelan-pelan, aku temani.', 'checkout'],
-            'orders.payment' => ['wave', 'Setelah membayar, jangan lupa kirim konfirmasinya ya.', 'payment'],
+            'home' => ['wave', "{$greeting}! Aku Maz Bot. Mau cari mobil untuk ke mana?|{$greeting}! Rencana jalan-jalan ke mana nih?|Halo lagi! Butuh rekomendasi mobil? Klik aku.", 'home'],
+            'catalog.index' => ['wave', 'Bingung pilih mobil? Ceritakan rencanamu, aku bantu carikan.|Berapa orang yang ikut? Aku bisa saranin mobil yang pas.|Butuh yang irit atau yang lega? Tanya aku saja.', 'catalog'],
+            'catalog.show' => ['wave', 'Mau tanya soal mobil ini? Klik aku saja.|Penasaran tarif pakai sopir? Tanya aku.|Cek dulu tanggalnya, lalu tinggal pesan.', 'car'],
+            'checkout.create' => ['cheer', 'Sebentar lagi berangkat! Isi datanya pelan-pelan, aku temani.|Bingung pilih lepas kunci atau pakai sopir? Tanya aku.', 'checkout'],
+            'orders.payment' => ['wave', 'Setelah membayar, jangan lupa kirim konfirmasinya ya.|Pilih metode yang paling mudah buatmu. Aku tunggu di sini.', 'payment'],
+            'orders.index' => ['wave', 'Ini semua perjalananmu bersama MAZSEH.|Ada pesanan yang mau ditanyakan? Klik aku.', 'orders'],
+            'orders.show' => ['wave', 'Mau ubah atau tanya soal pesanan ini? Aku bantu.|Status pesananmu selalu terbarui di sini.', 'order'],
+            'about' => ['wave', 'Senang kamu mau kenal MAZSEH lebih dekat!', 'about'],
+            'contact' => ['wave', 'Mau cepat? Tanya aku dulu, atau langsung ke WhatsApp staf.', 'contact'],
+            'profile.edit' => ['wave', 'Jangan lupa unggah KTP & SIM, supaya pesanan berikutnya lebih cepat.', 'profile'],
             default => null,
         };
     }
 @endphp
 
 @if($cue)
-    <div hidden data-bot-cue data-mood="{{ $cue[0] }}" data-text="{{ $cue[1] }}" @isset($cue[2]) data-once="{{ $cue[2] }}" @endisset></div>
+    <div hidden data-bot-cue data-mood="{{ $cue[0] }}" data-text="{{ $cue[1] }}" @isset($cue[2]) data-key="{{ $cue[2] }}" @endisset></div>
 @endif
