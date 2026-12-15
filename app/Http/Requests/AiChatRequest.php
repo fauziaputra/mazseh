@@ -24,7 +24,7 @@ class AiChatRequest extends FormRequest
     {
         return [
             'message' => ['required', 'string', 'max:1000'],
-            'history' => ['nullable', 'array', 'max:10'],
+            'history' => ['nullable', 'array', 'max:12'],
             'history.*.role' => ['required', 'string', 'in:user,model'],
             'history.*.text' => ['required', 'string', 'max:2000'],
         ];
@@ -41,14 +41,14 @@ class AiChatRequest extends FormRequest
             'message.required' => 'Pesan pertanyaan wajib diisi.',
             'message.max' => 'Pesan pertanyaan maksimal 1000 karakter.',
             'history.array' => 'Format riwayat percakapan tidak valid.',
-            'history.max' => 'Riwayat percakapan maksimal 10 pesan terakhir.',
+            'history.max' => 'Riwayat percakapan maksimal 12 pesan terakhir.',
             'history.*.role.in' => 'Peran riwayat percakapan hanya boleh user atau model.',
             'history.*.text.max' => 'Panjang pesan riwayat melebihi batas maksimal.',
         ];
     }
 
     /**
-     * Ambil riwayat percakapan yang sudah disanitasi (maksimal 8 pesan terakhir).
+     * Ambil riwayat percakapan yang sudah disanitasi (maksimal 10 pesan terakhir).
      *
      * @return array<int, array{role: string, text: string}>
      */
@@ -60,7 +60,7 @@ class AiChatRequest extends FormRequest
         }
 
         $sanitized = [];
-        foreach (array_slice($rawHistory, -8) as $turn) {
+        foreach (array_slice($rawHistory, -10) as $turn) {
             $text = trim((string) ($turn['text'] ?? ''));
             $role = (string) ($turn['role'] ?? '');
 

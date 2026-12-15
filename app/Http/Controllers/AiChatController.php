@@ -44,6 +44,7 @@ class AiChatController extends Controller
             'status' => $statusSesi,
             'whatsapp_url' => $whatsappUrl,
             'recommended_cars' => $result['recommended_cars'],
+            'suggested_replies' => $result['suggested_replies'] ?? [],
         ]);
     }
 }

@@ -38,9 +38,13 @@ return [
     'gemini' => [
         'api_key' => env('GEMINI_API_KEY'),
         'model' => env('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
+        'fallback_models' => array_values(array_filter(
+            array_map('trim', explode(',', (string) env('GEMINI_FALLBACK_MODELS', '')))
+        )),
         'endpoint' => env('GEMINI_ENDPOINT', 'https://generativelanguage.googleapis.com/v1beta/interactions'),
         'api_revision' => env('GEMINI_API_REVISION', '2026-05-20'),
-        'timeout' => (int) env('GEMINI_TIMEOUT', 12),
+        'thinking_level' => trim((string) env('GEMINI_THINKING_LEVEL', 'low')),
+        'timeout' => (int) env('GEMINI_TIMEOUT', 20),
     ],
 
     'whatsapp' => [

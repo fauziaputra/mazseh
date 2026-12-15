@@ -4912,6 +4912,49 @@ form>.auth-check {
   transform: scale(.96);
 }
 
+.ai-suggested-replies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 92%;
+  margin-top: 4px;
+}
+
+.ai-reply-chip {
+  min-block-size: 32px;
+  padding: 6px 12px;
+  border: 1px solid rgba(37,99,235,.22);
+  border-radius: 999px;
+  background: rgba(37,99,235,.06);
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 560;
+  line-height: 1.3;
+  text-align: left;
+  overflow-wrap: break-word;
+  cursor: pointer;
+  transition: background var(--motion),border-color var(--motion),color var(--motion),transform 100ms ease-out;
+}
+
+.ai-reply-chip:active {
+  transform: scale(.96);
+}
+
+@media(hover:hover) {
+  .ai-reply-chip:hover {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #fff;
+  }
+}
+
+@media(pointer:coarse) {
+  .ai-reply-chip {
+    min-block-size: 44px;
+    padding: 8px 14px;
+  }
+}
+
 .ai-footer {
   padding: 8px 12px 12px;
   border-top: 1px solid var(--ai-hairline);
