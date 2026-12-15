@@ -866,4 +866,104 @@ class AiChatbotTest extends TestCase
             'history' => $history13,
         ])->assertStatus(422)->assertJsonValidationErrors(['history']);
     }
+
+    /**
+     * Memastikan fallback lokal menghitung total 5 orang ("ama temen 4 orang"), mengecualikan Agya untuk Bromo, dan tetap ringkas.
+     */
+    public function test_fallback_lokal_menghitung_total_penumpang_dan_mengecualikan_agya_untuk_5_orang_ke_bromo(): void
+    {
+        config(['services.gemini.api_key' => '']);
+
+        $response = $this->postJson('/ai-chat', [
+            'message' => 'gweh mau ke bromo nih, 2 hari ama temen temen gweh 4 orang, gweh ada budget 1,4 juta, enaknya pake mobil apa nyak?',
+        ]);
+
+        $response->assertStatus(200);
+        $reply = (string) $response->json('reply');
+
+        $this->assertStringContainsString('5 orang', $reply);
+        $this->assertStringContainsString('Zenix', $reply);
+        $this->assertStringContainsString('Avanza', $reply);
+        $this->assertStringNotContainsString('Agya', $reply);
+        $this->assertStringNotContainsStringIgnoringCase('berangkat berapa orang', $reply);
+
+        $recommendedSlugs = collect($response->json('recommended_cars'))->pluck('slug')->all();
+        $this->assertContains('zenix', $recommendedSlugs);
+        $this->assertContains('avanza', $recommendedSlugs);
+        $this->assertNotContains('agya', $recommendedSlugs);
+    }
+
+    /**
+     * Memastikan fallback lokal membedakan kota asal ("dari Solo") dan menanggapi koreksi rute secara kontekstual.
+     */
+    public function test_fallback_lokal_membedakan_kota_asal_dari_solo_dan_menanggapi_koreksi_rute(): void
+    {
+        config(['services.gemini.api_key' => '']);
+
+        $response = $this->postJson('/ai-chat', [
+            'message' => 'nah, saya dari Solo, landai gundulmu',
+            'history' => [
+                ['role' => 'user', 'text' => 'saya mau ke pantai parangtritis 1 hari'],
+                ['role' => 'model', 'text' => 'Rute ke Parangtritis relatif landai, cocok pakai Agya.'],
+            ],
+        ]);
+
+        $response->assertStatus(200);
+        $reply = (string) $response->json('reply');
+
+        $this->assertStringNotContainsString('Tawangmangu', $reply);
+        $this->assertStringNotContainsString('Grojogan Sewu', $reply);
+        $this->assertStringContainsStringIgnoringCase('tanjakan', $reply);
+
+        $recommendedSlugs = collect($response->json('recommended_cars'))->pluck('slug')->all();
+        $this->assertContains('avanza', $recommendedSlugs);
+        $this->assertNotEmpty($response->json('suggested_replies'));
+    }
+
+    /**
+     * Memastikan request Gemini menyertakan generation_config.thinking_level dan panduan panjang ringkas serta pengetahuan rute lokal.
+     */
+    public function test_gemini_mengirim_thinking_level_dan_pengetahuan_rute_lokal(): void
+    {
+        config([
+            'services.gemini.api_key' => 'fake-gemini-key',
+            'services.gemini.fallback_models' => [],
+            'services.gemini.thinking_level' => 'low',
+        ]);
+
+        Http::fake([
+            'https://generativelanguage.googleapis.com/v1beta/interactions' => Http::response([
+                'id' => 'int_thinking_low',
+                'steps' => [
+                    [
+                        'type' => 'model_output',
+                        'content' => [
+                            [
+                                'type' => 'text',
+                                'text' => json_encode([
+                                    'reply' => 'Untuk ke Parangtritis dari Solo lewat jalur perbukitan Imogiri, Toyota Avanza paling pas.',
+                                    'recommended_slugs' => ['avanza'],
+                                    'needs_whatsapp' => false,
+                                    'suggested_replies' => ['Hitung estimasi pakai sopir'],
+                                ], JSON_THROW_ON_ERROR),
+                            ],
+                        ],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $response = $this->postJson('/ai-chat', [
+            'message' => 'Mau ke Parangtritis dari Solo 1 hari',
+        ]);
+
+        $response->assertStatus(200);
+
+        $recorded = Http::recorded();
+        $body = $recorded[0][0]->data();
+
+        $this->assertSame('low', $body['generation_config']['thinking_level'] ?? null);
+        $this->assertStringContainsString('45–85 kata', (string) ($body['system_instruction'] ?? ''));
+        $this->assertStringContainsString('Imogiri', (string) ($body['system_instruction'] ?? ''));
+    }
 }
