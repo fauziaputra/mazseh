@@ -388,3 +388,16 @@ a.fleet-summary{color:var(--ink)}
 .notif-card{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:16px;border:1px solid var(--line);border-radius:10px;background:#fff}
 .notif-card.is-unread{border-color:#bfdbfe;background:#f8fbff}
 .notif-card-main{flex:1;min-width:240px}
+
+/* PAGE TRANSITIONS: header & sidebar tetap diam, konten berganti dengan fade + geser halus */
+@view-transition{navigation:auto}
+.site-header:not(.is-immersive){view-transition-name:site-header}
+.sidebar{view-transition-name:app-sidebar}
+.workspace-header{view-transition-name:app-topbar}
+.ai-fab{view-transition-name:ai-fab}
+::view-transition-group(*){animation-duration:.24s;animation-timing-function:cubic-bezier(.22,1,.36,1)}
+::view-transition-old(root){animation:page-out .16s cubic-bezier(.4,0,1,1) both}
+::view-transition-new(root){animation:page-in .34s cubic-bezier(.22,1,.36,1) .04s both}
+@keyframes page-out{to{opacity:0;transform:translateY(-6px)}}
+@keyframes page-in{from{opacity:0;transform:translateY(12px)}}
+@media(prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
