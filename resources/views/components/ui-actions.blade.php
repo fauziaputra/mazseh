@@ -11,6 +11,14 @@
         toggle.title = isShown ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi';
     });
 
+    // Klik di mana saja pada field tanggal/jam membuka kalender, bukan hanya di ikonnya
+    document.addEventListener('click', event => {
+        const field = event.target.closest('input:is([type=date],[type=time],[type=datetime-local],[type=month])');
+        if (!field || field.disabled || field.readOnly || typeof field.showPicker !== 'function') return;
+        if (field.type === 'date' && document.documentElement.classList.contains('has-datepicker')) return; // x-date-picker yang menangani
+        try { field.showPicker(); } catch (error) { /* picker sudah terbuka atau tidak diizinkan */ }
+    });
+
     document.addEventListener('submit', event => {
         const question = event.target.dataset.confirm;
         if (question && !window.confirm(question)) event.preventDefault();

@@ -4,6 +4,7 @@
     - Script halaman (@push('scripts')) dijalankan ulang tiap kunjungan, jadi bungkus dengan IIFE
       dan jangan menunggu DOMContentLoaded.
     - Tambahkan data-preload pada link ke halaman statis (misalnya login dan daftar) agar disiapkan sejak awal.
+    - Tambahkan data-keep-scroll pada link filter agar posisi gulir tidak kembali ke atas.
     - Tambahkan data-full-load pada link yang harus dibuka biasa (unduhan, kuitansi beda layout).
 --}}
 <script>
@@ -223,14 +224,14 @@
         }
     }
 
-    function navigate(url) {
+    function navigate(url, keepScroll = false) {
         scrollPositions.set(currentUrl, window.scrollY);
         history[url === currentUrl ? 'replaceState' : 'pushState'](null, '', url);
         document.getElementById('kasir-sidebar-scrim')?.click();
         try {
             document.querySelectorAll('[popover]:popover-open').forEach(el => el.hidePopover?.());
         } catch (_) {}
-        visit(url);
+        visit(url, keepScroll ? window.scrollY : 0);
     }
 
     document.addEventListener('click', event => {
@@ -240,7 +241,7 @@
         if (hasUnsavedInput) return;
 
         event.preventDefault();
-        navigate(pageKey(link.href));
+        navigate(pageKey(link.href), link.hasAttribute('data-keep-scroll'));
     });
 
     document.addEventListener('submit', event => {

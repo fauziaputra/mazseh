@@ -116,11 +116,11 @@
             </div>
 
             <div class="category-tabs" aria-label="Kategori mobil">
-                <a href="{{ route('home') }}" class="chip {{ !request('category') || request('category') === 'Semua' ? 'active' : '' }}">
+                <a href="{{ route('home') }}" data-keep-scroll class="chip {{ !request('category') || request('category') === 'Semua' ? 'active' : '' }}">
                     <span>Semua mobil</span>
                 </a>
                 @foreach($categories as $cat)
-                    <a href="{{ route('home', ['category' => $cat->nama_kategori]) }}" class="chip {{ request('category') === $cat->nama_kategori ? 'active' : '' }}">
+                    <a href="{{ route('home', ['category' => $cat->nama_kategori]) }}" data-keep-scroll class="chip {{ request('category') === $cat->nama_kategori ? 'active' : '' }}">
                         <span>{{ $cat->nama_kategori }}</span>
                     </a>
                 @endforeach
