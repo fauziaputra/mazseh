@@ -121,7 +121,7 @@
 
             <div class="field">
                 <label for="foto_mobil">Foto Mobil</label>
-                <input id="foto_mobil" name="foto_mobil" type="file" accept="image/*" aria-describedby="foto-hint">
+                <input id="foto_mobil" name="foto_mobil" type="file" accept="image/*" aria-describedby="foto-hint" data-compress-image data-max-dimension="1200" data-quality="0.82" data-max-bytes="3145728" data-preserve-alpha="true">
                 <span id="foto-hint" class="hint">JPG, PNG, atau WebP maksimal 3MB (otomatis dikonversi ke WebP).</span>
             </div>
 

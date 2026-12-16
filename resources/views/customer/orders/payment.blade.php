@@ -95,7 +95,8 @@
 
                         <div class="field">
                             <label for="bukti_bayar">Upload Bukti Transfer / Resi (Opsional)</label>
-                            <input type="file" id="bukti_bayar" name="bukti_bayar" accept="image/*">
+                            <input type="file" id="bukti_bayar" name="bukti_bayar" accept="image/jpeg,image/png,image/webp" data-compress-image data-max-dimension="1600" data-quality="0.82" data-max-bytes="3145728">
+                            <span class="hint">Format JPG, PNG, atau WebP (maks 3MB, otomatis dikompresi).</span>
                         </div>
 
                         <label class="check-label spaced">

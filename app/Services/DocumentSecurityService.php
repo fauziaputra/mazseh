@@ -10,7 +10,6 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use JsonException;
-use Throwable;
 
 class DocumentSecurityService
 {
@@ -18,6 +17,16 @@ class DocumentSecurityService
      * Penanda versi format file terenkripsi AES-256 pada disk privat.
      */
     public const ENCRYPTION_PREFIX = 'MAZSEH_ENC_V1:';
+
+    /**
+     * Batas maksimum lebar/tinggi piksel foto dokumen KTP & SIM agar teks identitas tetap tajam.
+     */
+    public const MAX_DIMENSION = 1600;
+
+    /**
+     * Kualitas kompresi WebP untuk dokumen identitas (0-100).
+     */
+    public const WEBP_QUALITY = 85;
 
     /**
      * Daftar tipe MIME gambar yang diizinkan untuk berkas KTP & SIM.
@@ -30,43 +39,28 @@ class DocumentSecurityService
         'image/webp',
     ];
 
+    public function __construct(public ImageOptimizationService $imageOptimizer) {}
+
     /**
-     * Validasi gambar, hapus metadata EXIF via GD, enkripsi AES-256, simpan ke disk privat, lalu bersihkan file lama.
+     * Validasi gambar, koreksi EXIF, resize proporsional, konversi ke WebP, enkripsi AES-256,
+     * simpan ke disk privat, lalu bersihkan file lama.
      *
      * @throws ValidationException
      */
     public function storeEncryptedDocument(UploadedFile $file, ?string $oldPath = null): string
     {
-        $realPath = $file->getRealPath();
-
-        if ($realPath === false || ! is_file($realPath)) {
-            throw ValidationException::withMessages([
-                'file' => 'Berkas dokumen tidak dapat dibaca.',
-            ]);
-        }
-
-        $rawBytes = file_get_contents($realPath);
-
-        if ($rawBytes === false || $rawBytes === '') {
-            throw ValidationException::withMessages([
-                'file' => 'Berkas dokumen kosong atau rusak.',
-            ]);
-        }
-
-        $finfo = new finfo(FILEINFO_MIME_TYPE);
-        $detectedMime = (string) $finfo->buffer($rawBytes);
-
-        if (! in_array($detectedMime, self::ALLOWED_MIMES, true)) {
-            throw ValidationException::withMessages([
-                'file' => 'Format dokumen harus JPG, PNG, atau WebP yang valid.',
-            ]);
-        }
-
-        $cleanBytes = $this->stripExifAndReencode($rawBytes, $detectedMime);
+        $optimized = $this->imageOptimizer->optimizeUploadedFile(
+            file: $file,
+            maxDimension: self::MAX_DIMENSION,
+            quality: self::WEBP_QUALITY,
+            targetMime: 'image/webp',
+            errorField: 'file',
+            allowedMimes: self::ALLOWED_MIMES,
+        );
 
         $jsonPayload = json_encode([
-            'mime' => $detectedMime,
-            'content' => base64_encode($cleanBytes),
+            'mime' => $optimized['mime'],
+            'content' => base64_encode($optimized['bytes']),
         ], JSON_THROW_ON_ERROR);
 
         $encryptedPayload = self::ENCRYPTION_PREFIX.Crypt::encryptString($jsonPayload);
@@ -144,54 +138,6 @@ class DocumentSecurityService
         if ($storage->exists($relativePath)) {
             $storage->delete($relativePath);
         }
-    }
-
-    /**
-     * Re-encode gambar melalui PHP GD agar seluruh metadata EXIF (GPS, perangkat, komentar) terhapus total.
-     *
-     * @throws ValidationException
-     */
-    private function stripExifAndReencode(string $rawBytes, string $mime): string
-    {
-        $image = @imagecreatefromstring($rawBytes);
-
-        if ($image === false) {
-            throw ValidationException::withMessages([
-                'file' => 'Berkas gambar tidak valid atau rusak.',
-            ]);
-        }
-
-        if (in_array($mime, ['image/png', 'image/webp'], true)) {
-            imagealphablending($image, false);
-            imagesavealpha($image, true);
-        }
-
-        ob_start();
-
-        try {
-            $encoded = match ($mime) {
-                'image/jpeg' => imagejpeg($image, null, 88),
-                'image/png' => imagepng($image, null, 6),
-                'image/webp' => imagewebp($image, null, 88),
-                default => false,
-            };
-
-            $cleanBytes = (string) ob_get_clean();
-        } catch (Throwable $exception) {
-            ob_end_clean();
-
-            throw $exception;
-        }
-
-        unset($image);
-
-        if (! $encoded || $cleanBytes === '') {
-            throw ValidationException::withMessages([
-                'file' => 'Gagal memproses ulang gambar dokumen.',
-            ]);
-        }
-
-        return $cleanBytes;
     }
 
     /**

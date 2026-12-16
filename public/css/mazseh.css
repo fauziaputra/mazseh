@@ -7008,3 +7008,19 @@ a.meter-row {
     visibility: hidden;
   }
 }
+
+.compress-status {
+  display: block;
+  margin-top: var(--s1);
+  font-size: 12px;
+  color: var(--sub);
+}
+
+.compress-status.is-success {
+  color: var(--green);
+}
+
+.compress-status.is-error {
+  color: var(--red);
+  font-weight: 500;
+}

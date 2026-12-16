@@ -74,6 +74,7 @@
     </script>
     <x-ui-actions />
     <x-date-picker />
+    <x-image-compressor />
     <x-instant-navigation />
     <div id="page-scripts" data-swap="scripts">@stack('scripts')</div>
 </body>

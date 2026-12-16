@@ -91,15 +91,15 @@
                 <div class="form-grid">
                     <div class="field">
                         <label for="file_ktp">Foto KTP Asli</label>
-                        <input id="file_ktp" name="file_ktp" type="file" accept="image/*">
-                        <span class="hint">JPG, PNG, atau WebP (maks 3MB).</span>
+                        <input id="file_ktp" name="file_ktp" type="file" accept="image/jpeg,image/png,image/webp" data-compress-image data-max-dimension="1600" data-quality="0.85" data-max-bytes="3145728">
+                        <span class="hint">JPG, PNG, atau WebP (maks 3MB, otomatis dikompresi).</span>
                         @error('file_ktp')<p class="form-error">{{ $message }}</p>@enderror
                     </div>
 
                     <div class="field">
                         <label for="file_sim">Foto SIM A Asli</label>
-                        <input id="file_sim" name="file_sim" type="file" accept="image/*">
-                        <span class="hint">JPG, PNG, atau WebP (maks 3MB).</span>
+                        <input id="file_sim" name="file_sim" type="file" accept="image/jpeg,image/png,image/webp" data-compress-image data-max-dimension="1600" data-quality="0.85" data-max-bytes="3145728">
+                        <span class="hint">JPG, PNG, atau WebP (maks 3MB, otomatis dikompresi).</span>
                         @error('file_sim')<p class="form-error">{{ $message }}</p>@enderror
                     </div>
                 </div>

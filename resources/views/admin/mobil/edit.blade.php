@@ -132,7 +132,7 @@
                 @if($car->foto_mobil)
                     <img src="{{ asset(ltrim((string) $car->foto_mobil, '/')) }}" alt="Foto {{ $car->merk_model }} saat ini" class="doc-preview-img" style="width:100%; object-fit:contain; background:var(--muted);">
                 @endif
-                <input id="foto_mobil" name="foto_mobil" type="file" accept="image/*" aria-describedby="foto-hint">
+                <input id="foto_mobil" name="foto_mobil" type="file" accept="image/*" aria-describedby="foto-hint" data-compress-image data-max-dimension="1200" data-quality="0.82" data-max-bytes="3145728" data-preserve-alpha="true">
                 <span id="foto-hint" class="hint">Kosongkan untuk mempertahankan foto saat ini. Foto baru otomatis dikonversi ke WebP.</span>
             </div>
 

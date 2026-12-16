@@ -108,7 +108,7 @@
                 @if($car->foto_mobil)
                     <img src="{{ asset($car->foto_mobil) }}" alt="Foto {{ $car->merk_model }} saat ini" class="doc-preview-img" style="width:100%; object-fit:contain; background:var(--muted);">
                 @endif
-                <input id="foto" name="foto" type="file" accept="image/*">
+                <input id="foto" name="foto" type="file" accept="image/*" data-compress-image data-max-dimension="1200" data-quality="0.82" data-max-bytes="3145728" data-preserve-alpha="true">
                 <span class="hint">JPG/PNG/WebP, maks 3MB (otomatis dikonversi ke WebP). Kosongkan untuk mempertahankan foto.</span>
             </div>
             <button type="submit" class="btn btn-primary wfull">

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Pembayaran;
 use App\Models\Transaksi;
 use App\Models\User;
+use App\Services\PaymentProofService;
 use App\Services\TransaksiService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,7 +15,10 @@ use Illuminate\View\View;
 
 class OrderController extends Controller
 {
-    public function __construct(public TransaksiService $transaksiService) {}
+    public function __construct(
+        public TransaksiService $transaksiService,
+        public PaymentProofService $paymentProofService,
+    ) {}
 
     /**
      * Tampilkan daftar pesanan milik pelanggan.
@@ -90,12 +94,15 @@ class OrderController extends Controller
         $validated = $request->validate([
             'metode_pembayaran' => ['required', Rule::in(Pembayaran::PAYMENT_METHODS)],
             'referensi_pembayaran' => ['nullable', 'string', 'max:100'],
-            'bukti_bayar' => ['nullable', 'image', 'max:3072'],
+            'bukti_bayar' => ['nullable', 'file', 'image', 'mimetypes:image/jpeg,image/png,image/webp', 'max:3072'],
         ]);
 
         $buktiPath = null;
         if ($request->hasFile('bukti_bayar')) {
-            $buktiPath = $request->file('bukti_bayar')->store('payments', 'local');
+            $buktiPath = $this->paymentProofService->storeAsWebp(
+                $request->file('bukti_bayar'),
+                $transaksi->pembayaran?->bukti_bayar,
+            );
         }
 
         $pembayaran = $transaksi->pembayaran ?? new Pembayaran(['id_transaksi' => $transaksi->id_transaksi]);
