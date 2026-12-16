@@ -178,8 +178,8 @@
                                 <div class="field">
                                     <label for="file_ktp">Foto KTP Asli @if($requireKtpUpload) * @endif</label>
                                     <div class="doc-upload-box">
-                                        <input type="file" name="file_ktp" id="file_ktp" accept="image/jpeg,image/png,image/webp" @if($requireKtpUpload) required @endif style="border:0; padding:0; background:transparent;">
-                                        <span class="hint" style="margin-top:6px; display:block;">Format JPG, PNG, atau WebP (Maks 3MB)</span>
+                                        <input type="file" name="file_ktp" id="file_ktp" accept="image/jpeg,image/png,image/webp" @if($requireKtpUpload) required @endif data-compress-image data-max-dimension="1600" data-quality="0.85" data-max-bytes="3145728" style="border:0; padding:0; background:transparent;">
+                                        <span class="hint" style="margin-top:6px; display:block;">Format JPG, PNG, atau WebP (Maks 3MB, otomatis dikompresi)</span>
                                         @if($document && $document->file_ktp)
                                             <div style="margin-top:10px;">
                                                 <span class="badge {{ $document->status_badge_class }}">KTP: {{ $document->status_label }}</span>
@@ -191,8 +191,8 @@
                                 <div class="field">
                                     <label for="file_sim">Foto SIM A Asli @if($requireSimUpload) * @endif</label>
                                     <div class="doc-upload-box">
-                                        <input type="file" name="file_sim" id="file_sim" accept="image/jpeg,image/png,image/webp" @if($requireSimUpload) required @endif style="border:0; padding:0; background:transparent;">
-                                        <span class="hint" style="margin-top:6px; display:block;">Format JPG, PNG, atau WebP (Maks 3MB)</span>
+                                        <input type="file" name="file_sim" id="file_sim" accept="image/jpeg,image/png,image/webp" @if($requireSimUpload) required @endif data-compress-image data-max-dimension="1600" data-quality="0.85" data-max-bytes="3145728" style="border:0; padding:0; background:transparent;">
+                                        <span class="hint" style="margin-top:6px; display:block;">Format JPG, PNG, atau WebP (Maks 3MB, otomatis dikompresi)</span>
                                         @if($document && $document->file_sim)
                                             <div style="margin-top:10px;">
                                                 <span class="badge {{ $document->status_badge_class }}">SIM: {{ $document->status_label }}</span>

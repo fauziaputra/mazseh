@@ -90,8 +90,8 @@
                         <div class="field">
                             <label for="file_ktp">Foto KTP Asli</label>
                             <div class="doc-upload-box">
-                                <input type="file" id="file_ktp" name="file_ktp" accept="image/jpeg,image/png,image/webp">
-                                <span class="hint" style="margin-top:6px; display:block;">Format JPG, PNG, atau WebP (Maks 3MB)</span>
+                                <input type="file" id="file_ktp" name="file_ktp" accept="image/jpeg,image/png,image/webp" data-compress-image data-max-dimension="1600" data-quality="0.85" data-max-bytes="3145728">
+                                <span class="hint" style="margin-top:6px; display:block;">Format JPG, PNG, atau WebP (Maks 3MB, otomatis dikompresi)</span>
                                 @if($document && $document->file_ktp)
                                     <div style="margin-top:10px;">
                                         <small class="muted">File KTP tersimpan</small>
@@ -103,8 +103,8 @@
                         <div class="field">
                             <label for="file_sim">Foto SIM A Asli</label>
                             <div class="doc-upload-box">
-                                <input type="file" id="file_sim" name="file_sim" accept="image/jpeg,image/png,image/webp">
-                                <span class="hint" style="margin-top:6px; display:block;">Format JPG, PNG, atau WebP (Maks 3MB)</span>
+                                <input type="file" id="file_sim" name="file_sim" accept="image/jpeg,image/png,image/webp" data-compress-image data-max-dimension="1600" data-quality="0.85" data-max-bytes="3145728">
+                                <span class="hint" style="margin-top:6px; display:block;">Format JPG, PNG, atau WebP (Maks 3MB, otomatis dikompresi)</span>
                                 @if($document && $document->file_sim)
                                     <div style="margin-top:10px;">
                                         <small class="muted">File SIM tersimpan</small>

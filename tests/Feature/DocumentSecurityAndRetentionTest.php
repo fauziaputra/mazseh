@@ -70,10 +70,10 @@ class DocumentSecurityAndRetentionTest extends TestCase
         $this->assertStringStartsWith(DocumentSecurityService::ENCRYPTION_PREFIX, $storedSimRaw);
         $this->assertStringNotContainsString("\x89PNG", $storedSimRaw);
 
-        // Dekripsi on-the-fly untuk KTP (JPEG tanpa EXIF)
+        // Dekripsi on-the-fly untuk KTP (dikonversi ke WebP tanpa EXIF)
         $ktpResponse = $this->actingAs($owner)->get(route('files.document', [$owner->id, 'ktp']));
         $ktpResponse->assertOk();
-        $ktpResponse->assertHeader('Content-Type', 'image/jpeg');
+        $ktpResponse->assertHeader('Content-Type', 'image/webp');
         $ktpResponse->assertHeader('X-Content-Type-Options', 'nosniff');
         $this->assertStringContainsString('no-store', (string) $ktpResponse->headers->get('Cache-Control'));
 
@@ -81,17 +81,17 @@ class DocumentSecurityAndRetentionTest extends TestCase
         $this->assertStringNotContainsString($exifSecret, $decryptedKtpBytes);
         $ktpImageInfo = getimagesizefromstring($decryptedKtpBytes);
         $this->assertIsArray($ktpImageInfo);
-        $this->assertSame('image/jpeg', $ktpImageInfo['mime']);
+        $this->assertSame('image/webp', $ktpImageInfo['mime']);
 
-        // Dekripsi on-the-fly untuk SIM (PNG)
+        // Dekripsi on-the-fly untuk SIM (dikonversi ke WebP)
         $simResponse = $this->actingAs($owner)->get(route('files.document', [$owner->id, 'sim']));
         $simResponse->assertOk();
-        $simResponse->assertHeader('Content-Type', 'image/png');
+        $simResponse->assertHeader('Content-Type', 'image/webp');
         $this->assertStringContainsString('no-store', (string) $simResponse->headers->get('Cache-Control'));
 
         $simImageInfo = getimagesizefromstring((string) $simResponse->getContent());
         $this->assertIsArray($simImageInfo);
-        $this->assertSame('image/png', $simImageInfo['mime']);
+        $this->assertSame('image/webp', $simImageInfo['mime']);
 
         // Upload ulang KTP kedua kali -> path berubah dan file lama terhapus dari disk
         $this->actingAs($owner)->put(route('profile.update'), [
