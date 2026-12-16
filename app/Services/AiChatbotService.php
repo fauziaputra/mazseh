@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\KatalogMobil;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -14,14 +13,11 @@ class AiChatbotService
 {
     protected const MAX_TOOL_ITERATIONS = 3;
 
-    /**
-     * Daftar status HTTP Gemini API yang aman dicoba ulang ke model cadangan.
-     *
-     * @var array<int, int>
-     */
-    protected const RETRYABLE_HTTP_STATUSES = [404, 429, 500, 502, 503, 504];
+    protected const MAX_TOTAL_GEMINI_SECONDS = 20.0;
 
     protected const DRIVER_FEE_PER_DAY = 200000;
+
+    public function __construct(public GeminiModelRouter $modelRouter) {}
 
     /**
      * Menghasilkan balasan asisten AI (Gemini API dengan auto-fallback mesin lokal).
@@ -79,77 +75,8 @@ class AiChatbotService
     }
 
     /**
-     * Mengumpulkan daftar model Gemini (utama + cadangan) tanpa duplikat.
-     *
-     * @return array<int, string>
-     */
-    protected function getCandidateModels(): array
-    {
-        $primary = trim((string) config('services.gemini.model', 'gemini-3.5-flash-lite'));
-        if ($primary === '') {
-            $primary = 'gemini-3.5-flash-lite';
-        }
-
-        $rawFallbacks = config('services.gemini.fallback_models', []);
-        if (is_string($rawFallbacks)) {
-            $fallbacks = explode(',', $rawFallbacks);
-        } elseif (is_array($rawFallbacks)) {
-            $fallbacks = $rawFallbacks;
-        } else {
-            $fallbacks = [];
-        }
-
-        $candidates = [];
-        foreach (array_merge([$primary], $fallbacks) as $model) {
-            if (! is_string($model)) {
-                continue;
-            }
-
-            $trimmed = trim($model);
-            if ($trimmed !== '') {
-                $candidates[] = $trimmed;
-            }
-        }
-
-        return array_values(array_unique($candidates));
-    }
-
-    /**
-     * Membuat key cache unik untuk status cooldown suatu model Gemini.
-     */
-    protected function modelCooldownCacheKey(string $model): string
-    {
-        return 'ai_chatbot:gemini_cooldown:'.strtolower(trim($model));
-    }
-
-    /**
-     * Mengecek apakah suatu model Gemini sedang berada dalam masa cooldown sementara.
-     */
-    protected function isModelInCooldown(string $model): bool
-    {
-        $cooldownSeconds = (int) config('services.gemini.cooldown_seconds', 60);
-        if ($cooldownSeconds <= 0) {
-            return false;
-        }
-
-        return Cache::has($this->modelCooldownCacheKey($model));
-    }
-
-    /**
-     * Menandai model Gemini dalam masa cooldown sementara setelah error transient (503/429/timeout).
-     */
-    protected function putModelInCooldown(string $model): void
-    {
-        $cooldownSeconds = (int) config('services.gemini.cooldown_seconds', 60);
-        if ($cooldownSeconds <= 0) {
-            return;
-        }
-
-        Cache::put($this->modelCooldownCacheKey($model), true, $cooldownSeconds);
-    }
-
-    /**
-     * Memanggil Gemini Interactions API secara stateless dengan dukungan model fallback dan cooldown.
+     * Memanggil Gemini Interactions API secara stateless dengan dukungan model fallback,
+     * cooldown cache melalui GeminiModelRouter, dan batas waktu total percobaan.
      *
      * @param  array<int, array{role: string, text: string}>  $history
      * @param  Collection<int, KatalogMobil>  $cars
@@ -168,58 +95,17 @@ class AiChatbotService
             return null;
         }
 
-        foreach ($this->getCandidateModels() as $model) {
-            if ($this->isModelInCooldown($model)) {
-                continue;
-            }
+        $candidateModels = $this->modelRouter->getAvailableModels();
+        if ($candidateModels === []) {
+            Log::warning('Seluruh model Gemini sedang dalam cooldown, beralih ke fallback lokal');
 
-            $attempt = $this->callGeminiModel($model, $apiKey, $message, $history, $cars, $tripContext);
-
-            if ($attempt['status'] === 'ok') {
-                return $attempt['data'];
-            }
-
-            if ($attempt['status'] === 'fatal') {
-                break;
-            }
-
-            if (($attempt['cooldown'] ?? false) === true) {
-                $this->putModelInCooldown($model);
-            }
+            return null;
         }
 
-        return null;
-    }
-
-    /**
-     * Mengeksekusi satu percobaan panggilan model Gemini Interactions API beserta loop tool calling.
-     *
-     * @param  array<int, array{role: string, text: string}>  $history
-     * @param  Collection<int, KatalogMobil>  $cars
-     * @param  array<string, mixed>|null  $tripContext
-     * @return array{
-     *     status: string,
-     *     cooldown: bool,
-     *     data: array{
-     *         reply: string,
-     *         recommended_slugs: array<int, string>,
-     *         needs_whatsapp: bool,
-     *         suggested_replies: array<int, string>
-     *     }|null
-     * }
-     */
-    protected function callGeminiModel(
-        string $model,
-        string $apiKey,
-        string $message,
-        array $history,
-        Collection $cars,
-        ?array $tripContext = null
-    ): array {
-        $inputSteps = [];
+        $baseInputSteps = [];
         foreach ($history as $turn) {
             $stepType = $turn['role'] === 'model' ? 'model_output' : 'user_input';
-            $inputSteps[] = [
+            $baseInputSteps[] = [
                 'type' => $stepType,
                 'content' => [
                     ['type' => 'text', 'text' => $turn['text']],
@@ -228,7 +114,7 @@ class AiChatbotService
         }
 
         // Pastikan turn terakhir selalu user_input sesuai aturan Interactions API
-        $inputSteps[] = [
+        $baseInputSteps[] = [
             'type' => 'user_input',
             'content' => [
                 ['type' => 'text', 'text' => $message],
@@ -236,10 +122,65 @@ class AiChatbotService
         ];
 
         $includeTools = $this->shouldAttachAvailabilityTool($message, $history);
+        $systemInstruction = $this->buildSystemInstruction($cars, $tripContext, $includeTools);
+        $tools = $includeTools ? $this->getToolsDeclaration() : [];
+
+        $startedAt = microtime(true);
+
+        foreach ($candidateModels as $index => $model) {
+            $elapsedSeconds = microtime(true) - $startedAt;
+            if ($index > 0 && $elapsedSeconds >= self::MAX_TOTAL_GEMINI_SECONDS) {
+                Log::warning('Batas waktu total percobaan model Gemini tercapai, beralih ke fallback lokal', [
+                    'attempted_models' => $index,
+                    'elapsed_seconds' => round($elapsedSeconds, 2),
+                ]);
+
+                break;
+            }
+
+            $attempt = $this->callGeminiModel($model, $apiKey, $baseInputSteps, $systemInstruction, $tools, $cars);
+
+            if ($attempt['status'] === 'ok' && isset($attempt['data'])) {
+                return $attempt['data'];
+            }
+
+            if ($attempt['status'] === 'fatal') {
+                break;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Mengeksekusi satu kandidat model Gemini (termasuk loop tool calling) dengan input steps bersih.
+     *
+     * @param  array<int, array<string, mixed>>  $baseInputSteps
+     * @param  array<int, array<string, mixed>>  $tools
+     * @param  Collection<int, KatalogMobil>  $cars
+     * @return array{
+     *     status: 'ok'|'retryable'|'fatal',
+     *     data?: array{
+     *         reply: string,
+     *         recommended_slugs: array<int, string>,
+     *         needs_whatsapp: bool,
+     *         suggested_replies: array<int, string>
+     *     }
+     * }
+     */
+    protected function callGeminiModel(
+        string $model,
+        string $apiKey,
+        array $baseInputSteps,
+        string $systemInstruction,
+        array $tools,
+        Collection $cars
+    ): array {
+        $inputSteps = $baseInputSteps;
 
         $payload = [
             'model' => $model,
-            'system_instruction' => $this->buildSystemInstruction($cars, $tripContext, $includeTools),
+            'system_instruction' => $systemInstruction,
             'input' => $inputSteps,
             'store' => false,
             'response_format' => [
@@ -272,8 +213,8 @@ class AiChatbotService
             ],
         ];
 
-        if ($includeTools) {
-            $payload['tools'] = $this->getToolsDeclaration();
+        if ($tools !== []) {
+            $payload['tools'] = $tools;
         }
 
         $thinkingLevel = trim((string) config('services.gemini.thinking_level', 'low'));
@@ -296,28 +237,28 @@ class AiChatbotService
                     ->post((string) config('services.gemini.endpoint'), $payload);
 
                 if (! $response->successful()) {
-                    $statusCode = $response->status();
+                    $httpStatus = $response->status();
+                    $shouldCooldown = $this->modelRouter->shouldCooldownStatus($httpStatus);
+
+                    if ($shouldCooldown) {
+                        $retryAfter = $this->modelRouter->parseRetryAfterHeader($response->header('Retry-After'));
+                        $this->modelRouter->markUnavailable($model, $retryAfter);
+                    }
+
                     Log::warning('Gemini API mengembalikan status gagal', [
                         'model' => $model,
-                        'status' => $statusCode,
+                        'status' => $httpStatus,
+                        'cooldown_applied' => $shouldCooldown,
                     ]);
 
-                    $isRetryable = in_array($statusCode, self::RETRYABLE_HTTP_STATUSES, true);
-
                     return [
-                        'status' => $isRetryable ? 'retryable' : 'fatal',
-                        'cooldown' => $isRetryable,
-                        'data' => null,
+                        'status' => $this->modelRouter->isRetryableStatus($httpStatus) ? 'retryable' : 'fatal',
                     ];
                 }
 
                 $steps = $response->json('steps', []);
                 if (! is_array($steps)) {
-                    return [
-                        'status' => 'retryable',
-                        'cooldown' => false,
-                        'data' => null,
-                    ];
+                    return ['status' => 'retryable'];
                 }
 
                 $functionCalls = [];
@@ -373,20 +314,12 @@ class AiChatbotService
                 }
 
                 if ($rawText === null || trim($rawText) === '') {
-                    return [
-                        'status' => 'retryable',
-                        'cooldown' => false,
-                        'data' => null,
-                    ];
+                    return ['status' => 'retryable'];
                 }
 
                 $decoded = json_decode($rawText, true);
                 if (! is_array($decoded) || ! is_string($decoded['reply'] ?? null) || trim($decoded['reply']) === '') {
-                    return [
-                        'status' => 'retryable',
-                        'cooldown' => false,
-                        'data' => null,
-                    ];
+                    return ['status' => 'retryable'];
                 }
 
                 $slugs = is_array($decoded['recommended_slugs'] ?? null)
@@ -397,7 +330,6 @@ class AiChatbotService
 
                 return [
                     'status' => 'ok',
-                    'cooldown' => false,
                     'data' => [
                         'reply' => trim($decoded['reply']),
                         'recommended_slugs' => $slugs,
@@ -411,22 +343,14 @@ class AiChatbotService
                 'model' => $model,
             ]);
 
-            return [
-                'status' => 'retryable',
-                'cooldown' => false,
-                'data' => null,
-            ];
+            return ['status' => 'retryable'];
         } catch (Throwable $exception) {
-            Log::warning('Gagal menghubungi Gemini API, mencoba model cadangan atau fallback lokal', [
+            Log::warning('Gagal menghubungi model Gemini', [
                 'model' => $model,
                 'message' => $exception->getMessage(),
             ]);
 
-            return [
-                'status' => 'retryable',
-                'cooldown' => true,
-                'data' => null,
-            ];
+            return ['status' => 'retryable'];
         }
     }
 

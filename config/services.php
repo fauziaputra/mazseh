@@ -41,11 +41,12 @@ return [
         'fallback_models' => array_values(array_filter(
             array_map('trim', explode(',', (string) env('GEMINI_FALLBACK_MODELS', '')))
         )),
+        'cooldown_seconds' => (int) env('GEMINI_MODEL_COOLDOWN_SECONDS', 60),
+        'max_model_attempts' => (int) env('GEMINI_MAX_MODEL_ATTEMPTS', 3),
         'endpoint' => env('GEMINI_ENDPOINT', 'https://generativelanguage.googleapis.com/v1beta/interactions'),
         'api_revision' => env('GEMINI_API_REVISION', '2026-05-20'),
         'thinking_level' => trim((string) env('GEMINI_THINKING_LEVEL', 'low')),
         'timeout' => (int) env('GEMINI_TIMEOUT', 20),
-        'cooldown_seconds' => (int) env('GEMINI_MODEL_COOLDOWN_SECONDS', 60),
     ],
 
     'whatsapp' => [
