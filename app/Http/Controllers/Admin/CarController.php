@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\KatalogMobil;
 use App\Models\KategoriMobil;
 use App\Models\LogActivity;
+use App\Services\CarImageService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -14,6 +15,8 @@ use Illuminate\View\View;
 
 class CarController extends Controller
 {
+    public function __construct(public CarImageService $carImageService) {}
+
     /**
      * Status ketersediaan unit yang dikenal sistem.
      *
@@ -125,7 +128,11 @@ class CarController extends Controller
         $car->fitur = collect(explode(',', (string) ($validated['fitur'] ?? '')))->map(fn (string $item): string => trim($item))->filter()->values()->all();
 
         if ($request->hasFile('foto')) {
-            $car->foto_mobil = '/storage/'.$request->file('foto')->store('cars', 'public');
+            $car->foto_mobil = $this->carImageService->storeAsWebp(
+                $request->file('foto'),
+                $car->foto_mobil,
+                'foto',
+            );
         }
     }
 

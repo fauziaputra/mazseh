@@ -73,7 +73,7 @@
 
                 @if($car)
                     <div class="mini-car">
-                        <img src="{{ asset($car->foto_mobil ?? 'assets/avanza.png') }}" width="600" height="400" alt="{{ $car->merk_model }}">
+                        <img src="{{ asset($car->foto_mobil ?? 'assets/avanza.webp') }}" width="600" height="400" alt="{{ $car->merk_model }}">
                         <div>
                             <h3>{{ $car->merk_model }}</h3>
                             <p>{{ $car->plat_nomor }} &bull; {{ $car->kategori->nama_kategori ?? 'Armada' }} &bull; {{ $order->opsi_pengemudi }}</p>

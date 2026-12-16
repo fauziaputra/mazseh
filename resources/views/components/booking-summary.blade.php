@@ -14,7 +14,7 @@
 <aside class="panel sticky-panel">
     <h3>Ringkasan sewa</h3>
     <div class="mini-car spaced">
-        <img src="{{ asset($car->foto_mobil ?? 'assets/avanza.png') }}" width="600" height="400" alt="{{ $car->merk_model }}">
+        <img src="{{ asset($car->foto_mobil ?? 'assets/avanza.webp') }}" width="600" height="400" alt="{{ $car->merk_model }}">
         <div>
             <h3>{{ $car->merk_model }}</h3>
             <p>{{ $car->kategori->nama_kategori ?? 'Armada' }} &bull; {{ $car->jumlah_kursi }} kursi</p>

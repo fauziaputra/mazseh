@@ -10,7 +10,7 @@
 <article class="car-card">
     <a class="car-media" href="{{ route('catalog.show', ['slug' => $car->slug, 'start' => $start, 'end' => $end]) }}" aria-label="Lihat {{ $car->merk_model }}">
         <span class="car-tag">{{ $car->kategori->nama_kategori ?? 'Armada' }}</span>
-        <img src="{{ asset($car->foto_mobil ?? 'assets/avanza.png') }}" width="600" height="400" alt="{{ $car->merk_model }}" loading="lazy">
+        <img src="{{ asset($car->foto_mobil ?? 'assets/avanza.webp') }}" width="600" height="400" alt="{{ $car->merk_model }}" loading="lazy">
     </a>
     <div class="car-body">
         <div class="car-heading">

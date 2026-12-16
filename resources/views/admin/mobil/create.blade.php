@@ -122,7 +122,7 @@
             <div class="field">
                 <label for="foto_mobil">Foto Mobil</label>
                 <input id="foto_mobil" name="foto_mobil" type="file" accept="image/*" aria-describedby="foto-hint">
-                <span id="foto-hint" class="hint">JPG, PNG, atau WebP maksimal 3MB.</span>
+                <span id="foto-hint" class="hint">JPG, PNG, atau WebP maksimal 3MB (otomatis dikonversi ke WebP).</span>
             </div>
 
             <button type="submit" class="btn btn-primary wfull">

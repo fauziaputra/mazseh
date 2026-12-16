@@ -79,7 +79,7 @@ class HomeController extends Controller
                     'cta_label' => 'Temukan Mobil Anda',
                     'cta_url' => route('catalog.index'),
                     'word' => 'FORTUNER',
-                    'image' => asset('assets/fortuner.png'),
+                    'image' => asset('assets/fortuner.webp'),
                     'alt' => 'Toyota Fortuner, SUV tangguh pilihan MAZSEH',
                     'car_name' => 'Toyota Fortuner',
                     'car_meta' => 'SUV • 7 penumpang',

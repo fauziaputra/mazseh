@@ -32,7 +32,7 @@
             <!-- Left Info Column -->
             <div>
                 <div class="detail-media">
-                    <img src="{{ asset($car->foto_mobil ?? 'assets/avanza.png') }}" width="600" height="400" alt="{{ $car->merk_model }}">
+                    <img src="{{ asset($car->foto_mobil ?? 'assets/avanza.webp') }}" width="600" height="400" alt="{{ $car->merk_model }}">
                 </div>
 
                 <div class="detail-caption">

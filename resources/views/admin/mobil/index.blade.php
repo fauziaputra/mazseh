@@ -80,7 +80,7 @@
                         <tr>
                             <th scope="row">
                                 <div class="table-car">
-                                    <img src="{{ asset(ltrim((string) ($car->foto_mobil ?? '/assets/avanza.png'), '/')) }}" width="72" height="48" alt="" loading="lazy">
+                                    <img src="{{ asset(ltrim((string) ($car->foto_mobil ?? '/assets/avanza.webp'), '/')) }}" width="72" height="48" alt="" loading="lazy">
                                     <div>
                                         <strong>{{ $car->merk_model }}</strong>
                                         <small>{{ $car->plat_nomor }} &bull; {{ $car->tahun }} &bull; {{ $car->kota }} &bull; v{{ $car->versi }}</small>

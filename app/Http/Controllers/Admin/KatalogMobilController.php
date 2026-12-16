@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\UpdateKatalogMobilRequest;
 use App\Models\KatalogMobil;
 use App\Models\KategoriMobil;
 use App\Services\ActivityLogService;
+use App\Services\CarImageService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,7 +17,10 @@ use Illuminate\View\View;
 
 class KatalogMobilController extends Controller
 {
-    public function __construct(public ActivityLogService $activityLog) {}
+    public function __construct(
+        public ActivityLogService $activityLog,
+        public CarImageService $carImageService,
+    ) {}
 
     /**
      * Tampilkan daftar armada dengan filter status, kategori, dan pencarian.
@@ -72,8 +76,8 @@ class KatalogMobilController extends Controller
             : $this->generateUniqueSlug($validated['merk_model'], $validated['plat_nomor']);
 
         $fotoPath = $request->hasFile('foto_mobil')
-            ? '/storage/'.$request->file('foto_mobil')->store('cars', 'public')
-            : '/assets/avanza.png';
+            ? $this->carImageService->storeAsWebp($request->file('foto_mobil'))
+            : '/assets/avanza.webp';
 
         $car = KatalogMobil::create([
             'id_kategori' => $validated['id_kategori'],
@@ -136,7 +140,7 @@ class KatalogMobilController extends Controller
             : ($car->slug ?: $this->generateUniqueSlug($validated['merk_model'], $validated['plat_nomor'], $car->id_mobil));
 
         $fotoPath = $request->hasFile('foto_mobil')
-            ? '/storage/'.$request->file('foto_mobil')->store('cars', 'public')
+            ? $this->carImageService->storeAsWebp($request->file('foto_mobil'), $car->foto_mobil)
             : $car->foto_mobil;
 
         $car->update([
@@ -186,7 +190,9 @@ class KatalogMobilController extends Controller
         }
 
         $carLabel = "{$car->merk_model} ({$car->plat_nomor})";
+        $oldPhotoPath = $car->foto_mobil;
         $car->delete();
+        $this->carImageService->deleteManagedPhoto($oldPhotoPath);
 
         $this->activityLog->log(
             'katalog_mobil',

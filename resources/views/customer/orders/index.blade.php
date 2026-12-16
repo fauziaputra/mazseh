@@ -42,7 +42,7 @@
                         <span class="badge {{ $order->status_badge_class }}">{{ $order->status_label }}</span>
                     </div>
                     <div class="order-card-content">
-                        <img src="{{ asset($order->mobil->foto_mobil ?? 'assets/avanza.png') }}" width="120" height="80" alt="{{ $order->mobil->merk_model }}" style="object-fit:cover;">
+                        <img src="{{ asset($order->mobil->foto_mobil ?? 'assets/avanza.webp') }}" width="120" height="80" alt="{{ $order->mobil->merk_model }}" style="object-fit:cover;">
                         <div>
                             <h3>{{ $order->mobil->merk_model }}</h3>
                             <p>{{ $order->tanggal_mulai->translatedFormat('d M Y') }} &ndash; {{ $order->tanggal_selesai->translatedFormat('d M Y') }} &bull; {{ $order->duration_days }} hari</p>
