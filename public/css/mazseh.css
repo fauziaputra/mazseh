@@ -5104,9 +5104,17 @@ form>.auth-check {
 }
 
 .ai-footer {
-  padding: 8px 12px 12px;
+  padding: 8px 12px 10px;
   border-top: 1px solid var(--ai-hairline);
   background: rgba(255,255,255,.55);
+}
+
+.ai-disclaimer {
+  margin: 8px 6px 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--sub);
+  text-align: center;
 }
 
 .ai-handoff {

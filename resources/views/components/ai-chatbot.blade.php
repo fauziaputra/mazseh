@@ -68,6 +68,7 @@
                 <x-icon name="arrow" />
             </button>
         </form>
+        <p class="ai-disclaimer">Jawaban AI (termasuk rekomendasi wisata &amp; kuliner) bisa keliru. Silakan periksa kembali sebelum berangkat.</p>
     </div>
 </section>
 
