@@ -7024,3 +7024,64 @@ a.meter-row {
   color: var(--red);
   font-weight: 500;
 }
+
+.photo-preview-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 156px;
+  padding: 36px 16px 16px;
+  margin-bottom: 10px;
+  background: #f2f5f9;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.photo-preview-img {
+  display: block;
+  width: 100%;
+  max-height: 170px;
+  object-fit: contain;
+}
+
+.photo-preview-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--sub);
+  border: 1px solid var(--line);
+}
+
+.photo-preview-badge.is-new {
+  background: var(--green-soft);
+  color: var(--green);
+  border-color: transparent;
+}
+
+.photo-preview-reset {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--sub);
+  cursor: pointer;
+}
+
+.photo-preview-reset:hover {
+  color: var(--red);
+  border-color: var(--red);
+  background: var(--red-soft);
+}

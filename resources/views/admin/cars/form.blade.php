@@ -105,10 +105,13 @@
             </div>
             <div class="field">
                 <label for="foto">Foto unit</label>
-                @if($car->foto_mobil)
-                    <img src="{{ asset($car->foto_mobil) }}" alt="Foto {{ $car->merk_model }} saat ini" class="doc-preview-img" style="width:100%; object-fit:contain; background:var(--muted);">
-                @endif
-                <input id="foto" name="foto" type="file" accept="image/*" data-compress-image data-max-dimension="1200" data-quality="0.82" data-max-bytes="3145728" data-preserve-alpha="true">
+                @php($currentPhotoUrl = $car->foto_mobil ? asset(ltrim((string) $car->foto_mobil, '/')) : '')
+                <div class="photo-preview-wrap" data-preview-wrap @if($currentPhotoUrl === '') hidden @endif>
+                    <span class="photo-preview-badge" data-preview-badge>Foto saat ini</span>
+                    <button type="button" class="photo-preview-reset" data-preview-reset="foto" hidden>Batal pilih</button>
+                    <img id="foto-preview" @if($currentPhotoUrl !== '') src="{{ $currentPhotoUrl }}" @endif alt="Foto {{ $car->merk_model }} saat ini" class="photo-preview-img" data-original-src="{{ $currentPhotoUrl }}" data-original-alt="Foto {{ $car->merk_model }} saat ini" @if($currentPhotoUrl === '') hidden @endif>
+                </div>
+                <input id="foto" name="foto" type="file" accept="image/*" data-compress-image data-max-dimension="1200" data-quality="0.82" data-max-bytes="3145728" data-preserve-alpha="true" data-preview-target="#foto-preview">
                 <span class="hint">JPG/PNG/WebP, maks 3MB (otomatis dikonversi ke WebP). Kosongkan untuk mempertahankan foto.</span>
             </div>
             <button type="submit" class="btn btn-primary wfull">

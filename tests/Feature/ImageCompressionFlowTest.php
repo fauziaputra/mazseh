@@ -164,7 +164,14 @@ class ImageCompressionFlowTest extends TestCase
             ->assertOk()
             ->assertSee('data-compress-image', false)
             ->assertSee('data-preserve-alpha="true"', false)
+            ->assertSee('data-preview-target="#foto_mobil-preview"', false)
             ->assertSee('Mengompresi foto...', false);
+
+        $this->actingAs($admin)
+            ->get(route('admin.mobil.edit', $transaksi->id_mobil))
+            ->assertOk()
+            ->assertSee('data-preview-target="#foto_mobil-preview"', false)
+            ->assertSee('data-preview-reset="foto_mobil"', false);
 
         $this->actingAs($customer)
             ->get(route('profile.edit'))

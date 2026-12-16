@@ -121,7 +121,12 @@
 
             <div class="field">
                 <label for="foto_mobil">Foto Mobil</label>
-                <input id="foto_mobil" name="foto_mobil" type="file" accept="image/*" aria-describedby="foto-hint" data-compress-image data-max-dimension="1200" data-quality="0.82" data-max-bytes="3145728" data-preserve-alpha="true">
+                <div class="photo-preview-wrap" data-preview-wrap hidden>
+                    <span class="photo-preview-badge is-new" data-preview-badge>Pratinjau foto baru</span>
+                    <button type="button" class="photo-preview-reset" data-preview-reset="foto_mobil" hidden>Batal pilih</button>
+                    <img id="foto_mobil-preview" alt="Pratinjau foto mobil" class="photo-preview-img" data-original-src="" hidden>
+                </div>
+                <input id="foto_mobil" name="foto_mobil" type="file" accept="image/*" aria-describedby="foto-hint" data-compress-image data-max-dimension="1200" data-quality="0.82" data-max-bytes="3145728" data-preserve-alpha="true" data-preview-target="#foto_mobil-preview">
                 <span id="foto-hint" class="hint">JPG, PNG, atau WebP maksimal 3MB (otomatis dikonversi ke WebP).</span>
             </div>
 
