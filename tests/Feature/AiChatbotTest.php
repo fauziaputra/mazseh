@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\KatalogMobil;
 use App\Models\Transaksi;
 use App\Models\User;
+use App\Services\GeminiModelRouter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpClientRequest;
 use Illuminate\Support\Facades\Cache;
@@ -1240,5 +1241,319 @@ class AiChatbotTest extends TestCase
         $recommendedSlugs = collect($response->json('recommended_cars'))->pluck('slug')->all();
         $this->assertContains('avanza', $recommendedSlugs);
         $this->assertNotContains('agya', $recommendedSlugs);
+    }
+
+    /**
+     * Memastikan model yang terkena HTTP 429 dilewati pada request berikutnya selama masa cooldown.
+     */
+    public function test_model_yang_terkena_429_dilewati_pada_request_berikutnya_selama_cooldown(): void
+    {
+        Cache::flush();
+
+        config([
+            'services.gemini.api_key' => 'fake-key',
+            'services.gemini.model' => 'gemini-primary',
+            'services.gemini.fallback_models' => ['gemini-backup'],
+            'services.gemini.cooldown_seconds' => 60,
+        ]);
+
+        Http::fake([
+            'https://generativelanguage.googleapis.com/v1beta/interactions' => Http::sequence()
+                ->push(['error' => 'Rate limit exceeded'], 429, ['Retry-After' => '45'])
+                ->push([
+                    'id' => 'int_429_backup_1',
+                    'steps' => [
+                        [
+                            'type' => 'model_output',
+                            'content' => [
+                                [
+                                    'type' => 'text',
+                                    'text' => json_encode([
+                                        'reply' => 'Toyota Innova Zenix siap untuk perjalanan keluarga Anda.',
+                                        'recommended_slugs' => ['zenix'],
+                                        'needs_whatsapp' => false,
+                                        'suggested_replies' => ['Hitung opsi sopir'],
+                                    ], JSON_THROW_ON_ERROR),
+                                ],
+                            ],
+                        ],
+                    ],
+                ], 200)
+                ->push([
+                    'id' => 'int_429_backup_2',
+                    'steps' => [
+                        [
+                            'type' => 'model_output',
+                            'content' => [
+                                [
+                                    'type' => 'text',
+                                    'text' => json_encode([
+                                        'reply' => 'Langsung dari model cadangan tanpa memukul model utama yang cooldown.',
+                                        'recommended_slugs' => ['avanza'],
+                                        'needs_whatsapp' => false,
+                                        'suggested_replies' => ['Cek ketersediaan besok'],
+                                    ], JSON_THROW_ON_ERROR),
+                                ],
+                            ],
+                        ],
+                    ],
+                ], 200),
+        ]);
+
+        $firstResponse = $this->postJson('/ai-chat', [
+            'message' => 'Mobil apa yang nyaman untuk keluarga?',
+        ]);
+        $firstResponse->assertStatus(200);
+        $firstResponse->assertJsonPath('reply', 'Toyota Innova Zenix siap untuk perjalanan keluarga Anda.');
+
+        $secondResponse = $this->postJson('/ai-chat', [
+            'message' => 'Ada pilihan yang lebih hemat?',
+        ]);
+        $secondResponse->assertStatus(200);
+        $secondResponse->assertJsonPath('reply', 'Langsung dari model cadangan tanpa memukul model utama yang cooldown.');
+
+        Http::assertSentCount(3);
+
+        $recorded = Http::recorded();
+        $this->assertSame('gemini-primary', $recorded[0][0]->data()['model'] ?? null);
+        $this->assertSame('gemini-backup', $recorded[1][0]->data()['model'] ?? null);
+        $this->assertSame('gemini-backup', $recorded[2][0]->data()['model'] ?? null);
+    }
+
+    /**
+     * Memastikan model fallback beralih saat 503 dan jatuh ke mesin lokal bila seluruh model gagal.
+     */
+    public function test_model_fallback_beralih_ke_model_cadangan_saat_503_dan_jatuh_ke_lokal_jika_semua_gagal(): void
+    {
+        Cache::flush();
+
+        config([
+            'services.gemini.api_key' => 'fake-key',
+            'services.gemini.model' => 'gemini-primary',
+            'services.gemini.fallback_models' => ['gemini-backup'],
+        ]);
+
+        Http::fake([
+            'https://generativelanguage.googleapis.com/v1beta/interactions' => Http::sequence()
+                ->push(['error' => 'Overloaded primary'], 503)
+                ->push(['error' => 'Overloaded backup'], 503),
+        ]);
+
+        $response = $this->postJson('/ai-chat', [
+            'message' => 'Apakah Toyota Fortuner tersedia?',
+        ]);
+
+        $response->assertStatus(200);
+        $this->assertStringContainsString('Fortuner', (string) $response->json('reply'));
+        Http::assertSentCount(2);
+
+        $recorded = Http::recorded();
+        $this->assertSame('gemini-primary', $recorded[0][0]->data()['model'] ?? null);
+        $this->assertSame('gemini-backup', $recorded[1][0]->data()['model'] ?? null);
+    }
+
+    /**
+     * Memastikan error autentikasi 401 langsung menghentikan loop tanpa mencoba beberapa model cadangan.
+     */
+    public function test_model_fallback_tidak_mencoba_model_cadangan_saat_error_autentikasi_401(): void
+    {
+        Cache::flush();
+
+        config([
+            'services.gemini.api_key' => 'invalid-key',
+            'services.gemini.model' => 'gemini-primary',
+            'services.gemini.fallback_models' => ['gemini-backup-1', 'gemini-backup-2'],
+        ]);
+
+        Http::fake([
+            'https://generativelanguage.googleapis.com/v1beta/interactions' => Http::response(
+                ['error' => 'Unauthorized'],
+                401
+            ),
+        ]);
+
+        $response = $this->postJson('/ai-chat', [
+            'message' => 'Apakah Toyota Fortuner tersedia?',
+        ]);
+
+        $response->assertStatus(200);
+        $this->assertStringContainsString('Fortuner', (string) $response->json('reply'));
+        Http::assertSentCount(1);
+    }
+
+    /**
+     * Memastikan model cadangan memulai input steps bersih ketika model utama gagal di tengah tool calling.
+     */
+    public function test_model_fallback_memulai_input_steps_bersih_saat_gagal_di_tengah_tool_calling(): void
+    {
+        Cache::flush();
+
+        config([
+            'services.gemini.api_key' => 'fake-key',
+            'services.gemini.model' => 'gemini-primary',
+            'services.gemini.fallback_models' => ['gemini-backup'],
+        ]);
+
+        Http::fake([
+            'https://generativelanguage.googleapis.com/v1beta/interactions' => Http::sequence()
+                ->push([
+                    'id' => 'int_primary_tool_1',
+                    'steps' => [
+                        [
+                            'type' => 'thought',
+                            'signature' => 'sig_primary_only',
+                            'summary' => 'Memeriksa ketersediaan Toyota Fortuner.',
+                        ],
+                        [
+                            'type' => 'function_call',
+                            'id' => 'call_primary_1',
+                            'name' => 'check_car_availability',
+                            'arguments' => [
+                                'car_slug' => 'fortuner',
+                                'start_date' => '2026-12-20',
+                            ],
+                        ],
+                    ],
+                ], 200)
+                ->push(['error' => 'Rate limit exceeded on iteration 2'], 429)
+                ->push([
+                    'id' => 'int_backup_clean_1',
+                    'steps' => [
+                        [
+                            'type' => 'model_output',
+                            'content' => [
+                                [
+                                    'type' => 'text',
+                                    'text' => json_encode([
+                                        'reply' => 'Toyota Fortuner tersedia pada tanggal 2026-12-20.',
+                                        'recommended_slugs' => ['fortuner'],
+                                        'needs_whatsapp' => false,
+                                        'suggested_replies' => ['Hitung estimasi dengan sopir'],
+                                    ], JSON_THROW_ON_ERROR),
+                                ],
+                            ],
+                        ],
+                    ],
+                ], 200),
+        ]);
+
+        $response = $this->postJson('/ai-chat', [
+            'message' => 'Apakah Toyota Fortuner tersedia tanggal 2026-12-20?',
+        ]);
+
+        $response->assertStatus(200);
+        $response->assertJsonPath('reply', 'Toyota Fortuner tersedia pada tanggal 2026-12-20.');
+        Http::assertSentCount(3);
+
+        $recorded = Http::recorded();
+        $call1Body = $recorded[0][0]->data();
+        $call2Body = $recorded[1][0]->data();
+        $call3Body = $recorded[2][0]->data();
+
+        $this->assertSame('gemini-primary', $call1Body['model'] ?? null);
+        $this->assertSame('gemini-primary', $call2Body['model'] ?? null);
+        $this->assertSame('gemini-backup', $call3Body['model'] ?? null);
+
+        $call2StepTypes = collect($call2Body['input'] ?? [])->pluck('type')->all();
+        $this->assertContains('thought', $call2StepTypes);
+        $this->assertContains('function_call', $call2StepTypes);
+        $this->assertContains('function_result', $call2StepTypes);
+
+        $call3Input = $call3Body['input'] ?? [];
+        $this->assertCount(1, $call3Input);
+        $this->assertSame('user_input', $call3Input[0]['type'] ?? null);
+
+        $call3StepTypes = collect($call3Input)->pluck('type')->all();
+        $this->assertNotContains('thought', $call3StepTypes);
+        $this->assertNotContains('function_call', $call3StepTypes);
+        $this->assertNotContains('function_result', $call3StepTypes);
+    }
+
+    /**
+     * Memastikan ketika semua model sedang cooldown sistem langsung memakai fallback lokal tanpa request HTTP.
+     */
+    public function test_semua_model_sedang_cooldown_langsung_menggunakan_fallback_lokal_tanpa_request_http(): void
+    {
+        Cache::flush();
+
+        config([
+            'services.gemini.api_key' => 'fake-key',
+            'services.gemini.model' => 'gemini-primary',
+            'services.gemini.fallback_models' => ['gemini-backup'],
+            'services.gemini.cooldown_seconds' => 60,
+        ]);
+
+        $router = app(GeminiModelRouter::class);
+        $router->markUnavailable('gemini-primary');
+        $router->markUnavailable('gemini-backup');
+
+        Http::fake();
+
+        $response = $this->postJson('/ai-chat', [
+            'message' => 'Apakah Toyota Fortuner tersedia?',
+        ]);
+
+        $response->assertStatus(200);
+        $this->assertStringContainsString('Fortuner', (string) $response->json('reply'));
+        Http::assertNothingSent();
+    }
+
+    /**
+     * Memastikan error sementara HTTP 500 beralih ke model cadangan tanpa menempatkan model utama ke dalam cooldown.
+     */
+    public function test_status_500_beralih_ke_model_cadangan_tanpa_memicu_cooldown(): void
+    {
+        Cache::flush();
+
+        config([
+            'services.gemini.api_key' => 'fake-key',
+            'services.gemini.model' => 'gemini-primary',
+            'services.gemini.fallback_models' => ['gemini-backup'],
+            'services.gemini.cooldown_seconds' => 60,
+        ]);
+
+        $okPayload = static fn (string $reply): array => [
+            'id' => 'int_500_ok',
+            'steps' => [
+                [
+                    'type' => 'model_output',
+                    'content' => [
+                        [
+                            'type' => 'text',
+                            'text' => json_encode([
+                                'reply' => $reply,
+                                'recommended_slugs' => ['avanza'],
+                                'needs_whatsapp' => false,
+                                'suggested_replies' => [],
+                            ], JSON_THROW_ON_ERROR),
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        Http::fake([
+            'https://generativelanguage.googleapis.com/v1beta/interactions' => Http::sequence()
+                ->push(['error' => 'Internal Server Error'], 500)
+                ->push($okPayload('Dijawab oleh backup setelah primary 500.'), 200)
+                ->push($okPayload('Primary kembali dipanggil langsung karena 500 tidak memicu cooldown.'), 200),
+        ]);
+
+        $this->postJson('/ai-chat', ['message' => 'Halo Maz Bot'])
+            ->assertStatus(200)
+            ->assertJsonPath('reply', 'Dijawab oleh backup setelah primary 500.');
+
+        $this->assertFalse(app(GeminiModelRouter::class)->isInCooldown('gemini-primary'));
+
+        $this->postJson('/ai-chat', ['message' => 'Coba lagi ya'])
+            ->assertStatus(200)
+            ->assertJsonPath('reply', 'Primary kembali dipanggil langsung karena 500 tidak memicu cooldown.');
+
+        Http::assertSentCount(3);
+
+        $recorded = Http::recorded();
+        $this->assertSame('gemini-primary', $recorded[0][0]->data()['model'] ?? null);
+        $this->assertSame('gemini-backup', $recorded[1][0]->data()['model'] ?? null);
+        $this->assertSame('gemini-primary', $recorded[2][0]->data()['model'] ?? null);
     }
 }
