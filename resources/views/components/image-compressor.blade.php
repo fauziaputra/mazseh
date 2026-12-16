@@ -1,13 +1,113 @@
-{{-- Kompresi foto client-side berbasis event delegation agar tetap aktif melewati <x-instant-navigation />. Letakkan sebelum <x-instant-navigation /> tanpa tag <style>. --}}
+{{-- Kompresi foto client-side & pratinjau langsung berbasis event delegation agar tetap aktif melewati <x-instant-navigation />. Letakkan sebelum <x-instant-navigation /> tanpa tag <style>. --}}
 <script>
 (function () {
-    if (
-        typeof DataTransfer === 'undefined' ||
-        typeof HTMLCanvasElement === 'undefined' ||
-        typeof HTMLCanvasElement.prototype.toBlob !== 'function'
-    ) {
-        return;
+    const previewUrlByImg = new WeakMap();
+
+    function getPreviewParts(input) {
+        const selector = input.dataset.previewTarget;
+        if (!selector) return null;
+        const img = document.querySelector(selector);
+        if (!(img instanceof HTMLImageElement)) return null;
+        const wrap = img.closest('[data-preview-wrap]');
+        const badge = wrap ? wrap.querySelector('[data-preview-badge]') : null;
+        const resetBtn = wrap ? wrap.querySelector('[data-preview-reset]') : null;
+        return { img, wrap, badge, resetBtn };
     }
+
+    function revokePreviewUrl(img) {
+        const previousUrl = previewUrlByImg.get(img);
+        if (previousUrl) {
+            URL.revokeObjectURL(previousUrl);
+            previewUrlByImg.delete(img);
+        }
+    }
+
+    function showFilePreview(input, file) {
+        const parts = getPreviewParts(input);
+        if (!parts || !file) return;
+
+        revokePreviewUrl(parts.img);
+        const objectUrl = URL.createObjectURL(file);
+        previewUrlByImg.set(parts.img, objectUrl);
+
+        parts.img.src = objectUrl;
+        parts.img.alt = 'Pratinjau foto baru: ' + (file.name || 'gambar');
+        parts.img.hidden = false;
+
+        if (parts.wrap) {
+            parts.wrap.hidden = false;
+        }
+        if (parts.badge) {
+            parts.badge.textContent = 'Pratinjau foto baru';
+            parts.badge.classList.add('is-new');
+        }
+        if (parts.resetBtn) {
+            parts.resetBtn.hidden = false;
+        }
+    }
+
+    function restoreOriginalPreview(input) {
+        const parts = getPreviewParts(input);
+        if (!parts) return;
+
+        revokePreviewUrl(parts.img);
+        const originalSrc = parts.img.dataset.originalSrc || '';
+
+        if (originalSrc) {
+            parts.img.src = originalSrc;
+            parts.img.alt = parts.img.dataset.originalAlt || 'Foto saat ini';
+            parts.img.hidden = false;
+            if (parts.wrap) {
+                parts.wrap.hidden = false;
+            }
+            if (parts.badge) {
+                parts.badge.textContent = 'Foto saat ini';
+                parts.badge.classList.remove('is-new');
+            }
+        } else {
+            parts.img.removeAttribute('src');
+            parts.img.hidden = true;
+            if (parts.wrap) {
+                parts.wrap.hidden = true;
+            }
+        }
+
+        if (parts.resetBtn) {
+            parts.resetBtn.hidden = true;
+        }
+    }
+
+    function clearStatus(input) {
+        const next = input.nextElementSibling;
+        if (next && next.classList.contains('compress-status')) {
+            next.textContent = '';
+            next.className = 'compress-status';
+        }
+    }
+
+    const tokenByInput = new WeakMap();
+
+    document.addEventListener('click', event => {
+        const resetBtn = event.target instanceof Element
+            ? event.target.closest('[data-preview-reset]')
+            : null;
+        if (!resetBtn) return;
+
+        const inputId = resetBtn.getAttribute('data-preview-reset');
+        const input = inputId ? document.getElementById(inputId) : null;
+        if (!(input instanceof HTMLInputElement)) return;
+
+        tokenByInput.set(input, (tokenByInput.get(input) || 0) + 1);
+        input.value = '';
+        input.setCustomValidity('');
+        clearStatus(input);
+        restoreOriginalPreview(input);
+    });
+
+    const canCompress =
+        typeof DataTransfer !== 'undefined' &&
+        typeof HTMLCanvasElement !== 'undefined' &&
+        typeof HTMLCanvasElement.prototype.toBlob === 'function';
 
     const DEFAULT_MAX_DIMENSION = 1600;
     const DEFAULT_QUALITY = 0.82;
@@ -15,7 +115,6 @@
     const SKIP_WEBP_BYTES = 350 * 1024;
 
     const pendingByForm = new WeakMap();
-    const tokenByInput = new WeakMap();
 
     function formatBytes(bytes) {
         if (bytes >= 1024 * 1024) {
@@ -55,14 +154,6 @@
         const status = getStatusElement(input);
         status.textContent = message;
         status.className = 'compress-status' + (tone ? ' is-' + tone : '');
-    }
-
-    function clearStatus(input) {
-        const next = input.nextElementSibling;
-        if (next && next.classList.contains('compress-status')) {
-            next.textContent = '';
-            next.className = 'compress-status';
-        }
     }
 
     function lockFormSubmit(form) {
@@ -196,6 +287,7 @@
 
             if (file.type === 'image/webp' && withinDimension && file.size <= SKIP_WEBP_BYTES) {
                 input.setCustomValidity('');
+                showFilePreview(input, file);
                 setStatus(input, 'Foto siap diunggah (' + formatBytes(file.size) + ')', 'success');
                 return;
             }
@@ -214,9 +306,11 @@
                 if (file.size > maxBytes) {
                     const msg = 'Ukuran foto melebihi ' + formatBytes(maxBytes) + '. Pilih foto yang lebih kecil.';
                     input.setCustomValidity(msg);
+                    restoreOriginalPreview(input);
                     setStatus(input, msg, 'error');
                 } else {
                     input.setCustomValidity('');
+                    showFilePreview(input, file);
                     setStatus(input, 'Foto siap diunggah (' + formatBytes(file.size) + ')', 'success');
                 }
                 return;
@@ -224,6 +318,7 @@
 
             if (blob.size >= file.size && withinDimension && file.size <= maxBytes) {
                 input.setCustomValidity('');
+                showFilePreview(input, file);
                 setStatus(input, 'Foto siap diunggah (' + formatBytes(file.size) + ')', 'success');
                 return;
             }
@@ -231,6 +326,7 @@
             if (blob.size > maxBytes) {
                 const msg = 'Ukuran foto masih melebihi ' + formatBytes(maxBytes) + ' setelah dikompresi. Pilih foto yang lebih kecil.';
                 input.setCustomValidity(msg);
+                restoreOriginalPreview(input);
                 setStatus(input, msg, 'error');
                 return;
             }
@@ -247,6 +343,7 @@
             input.files = transfer.files;
 
             input.setCustomValidity('');
+            showFilePreview(input, compressedFile);
             setStatus(
                 input,
                 'Foto dikompresi: ' + formatBytes(file.size) + ' \u2192 ' + formatBytes(compressedFile.size) + ' (' + formatLabel(blob.type) + ')',
@@ -257,9 +354,11 @@
             if (file.size > maxBytes) {
                 const msg = 'Foto gagal dikompresi dan melebihi ' + formatBytes(maxBytes) + '. Pilih foto yang lebih kecil.';
                 input.setCustomValidity(msg);
+                restoreOriginalPreview(input);
                 setStatus(input, msg, 'error');
             } else {
                 input.setCustomValidity('');
+                showFilePreview(input, file);
                 setStatus(input, 'Foto siap diunggah (' + formatBytes(file.size) + ')', 'success');
             }
         } finally {
@@ -271,7 +370,7 @@
 
     document.addEventListener('change', event => {
         const input = event.target instanceof Element
-            ? event.target.closest('input[type="file"][data-compress-image]')
+            ? event.target.closest('input[type="file"][data-compress-image], input[type="file"][data-preview-target]')
             : null;
         if (!input) return;
 
@@ -279,11 +378,21 @@
 
         if (!input.files || input.files.length === 0) {
             clearStatus(input);
+            restoreOriginalPreview(input);
             return;
         }
 
         const file = input.files[0];
-        if (!file.type || !file.type.startsWith('image/') || file.type === 'image/gif' || file.type === 'image/svg+xml') {
+        if (!file.type || !file.type.startsWith('image/')) {
+            clearStatus(input);
+            restoreOriginalPreview(input);
+            return;
+        }
+
+        // Tampilkan pratinjau seketika agar responsif sambil menunggu kompresi selesai
+        showFilePreview(input, file);
+
+        if (!canCompress || !input.hasAttribute('data-compress-image') || file.type === 'image/gif' || file.type === 'image/svg+xml') {
             clearStatus(input);
             return;
         }
