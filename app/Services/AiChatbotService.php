@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\KatalogMobil;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -114,7 +115,41 @@ class AiChatbotService
     }
 
     /**
-     * Memanggil Gemini Interactions API secara stateless dengan dukungan model fallback.
+     * Membuat key cache unik untuk status cooldown suatu model Gemini.
+     */
+    protected function modelCooldownCacheKey(string $model): string
+    {
+        return 'ai_chatbot:gemini_cooldown:'.strtolower(trim($model));
+    }
+
+    /**
+     * Mengecek apakah suatu model Gemini sedang berada dalam masa cooldown sementara.
+     */
+    protected function isModelInCooldown(string $model): bool
+    {
+        $cooldownSeconds = (int) config('services.gemini.cooldown_seconds', 60);
+        if ($cooldownSeconds <= 0) {
+            return false;
+        }
+
+        return Cache::has($this->modelCooldownCacheKey($model));
+    }
+
+    /**
+     * Menandai model Gemini dalam masa cooldown sementara setelah error transient (503/429/timeout).
+     */
+    protected function putModelInCooldown(string $model): void
+    {
+        $cooldownSeconds = (int) config('services.gemini.cooldown_seconds', 60);
+        if ($cooldownSeconds <= 0) {
+            return;
+        }
+
+        Cache::put($this->modelCooldownCacheKey($model), true, $cooldownSeconds);
+    }
+
+    /**
+     * Memanggil Gemini Interactions API secara stateless dengan dukungan model fallback dan cooldown.
      *
      * @param  array<int, array{role: string, text: string}>  $history
      * @param  Collection<int, KatalogMobil>  $cars
@@ -134,6 +169,10 @@ class AiChatbotService
         }
 
         foreach ($this->getCandidateModels() as $model) {
+            if ($this->isModelInCooldown($model)) {
+                continue;
+            }
+
             $attempt = $this->callGeminiModel($model, $apiKey, $message, $history, $cars, $tripContext);
 
             if ($attempt['status'] === 'ok') {
@@ -142,6 +181,10 @@ class AiChatbotService
 
             if ($attempt['status'] === 'fatal') {
                 break;
+            }
+
+            if (($attempt['cooldown'] ?? false) === true) {
+                $this->putModelInCooldown($model);
             }
         }
 
@@ -156,6 +199,7 @@ class AiChatbotService
      * @param  array<string, mixed>|null  $tripContext
      * @return array{
      *     status: string,
+     *     cooldown: bool,
      *     data: array{
      *         reply: string,
      *         recommended_slugs: array<int, string>,
@@ -191,11 +235,12 @@ class AiChatbotService
             ],
         ];
 
+        $includeTools = $this->shouldAttachAvailabilityTool($message, $history);
+
         $payload = [
             'model' => $model,
-            'system_instruction' => $this->buildSystemInstruction($cars, $tripContext),
+            'system_instruction' => $this->buildSystemInstruction($cars, $tripContext, $includeTools),
             'input' => $inputSteps,
-            'tools' => $this->getToolsDeclaration(),
             'store' => false,
             'response_format' => [
                 'type' => 'text',
@@ -227,6 +272,10 @@ class AiChatbotService
             ],
         ];
 
+        if ($includeTools) {
+            $payload['tools'] = $this->getToolsDeclaration();
+        }
+
         $thinkingLevel = trim((string) config('services.gemini.thinking_level', 'low'));
         if ($thinkingLevel !== '') {
             $payload['generation_config'] = [
@@ -253,8 +302,11 @@ class AiChatbotService
                         'status' => $statusCode,
                     ]);
 
+                    $isRetryable = in_array($statusCode, self::RETRYABLE_HTTP_STATUSES, true);
+
                     return [
-                        'status' => in_array($statusCode, self::RETRYABLE_HTTP_STATUSES, true) ? 'retryable' : 'fatal',
+                        'status' => $isRetryable ? 'retryable' : 'fatal',
+                        'cooldown' => $isRetryable,
                         'data' => null,
                     ];
                 }
@@ -263,6 +315,7 @@ class AiChatbotService
                 if (! is_array($steps)) {
                     return [
                         'status' => 'retryable',
+                        'cooldown' => false,
                         'data' => null,
                     ];
                 }
@@ -322,6 +375,7 @@ class AiChatbotService
                 if ($rawText === null || trim($rawText) === '') {
                     return [
                         'status' => 'retryable',
+                        'cooldown' => false,
                         'data' => null,
                     ];
                 }
@@ -330,6 +384,7 @@ class AiChatbotService
                 if (! is_array($decoded) || ! is_string($decoded['reply'] ?? null) || trim($decoded['reply']) === '') {
                     return [
                         'status' => 'retryable',
+                        'cooldown' => false,
                         'data' => null,
                     ];
                 }
@@ -342,6 +397,7 @@ class AiChatbotService
 
                 return [
                     'status' => 'ok',
+                    'cooldown' => false,
                     'data' => [
                         'reply' => trim($decoded['reply']),
                         'recommended_slugs' => $slugs,
@@ -357,6 +413,7 @@ class AiChatbotService
 
             return [
                 'status' => 'retryable',
+                'cooldown' => false,
                 'data' => null,
             ];
         } catch (Throwable $exception) {
@@ -367,9 +424,84 @@ class AiChatbotService
 
             return [
                 'status' => 'retryable',
+                'cooldown' => true,
                 'data' => null,
             ];
         }
+    }
+
+    /**
+     * Menentukan apakah tool `check_car_availability` perlu dilampirkan pada request Gemini.
+     * Hanya aktif bila pesan (atau konteks lanjutan) menyinggung tanggal, jadwal, atau ketersediaan unit.
+     *
+     * @param  array<int, array{role: string, text: string}>  $history
+     */
+    protected function shouldAttachAvailabilityTool(string $message, array $history = []): bool
+    {
+        $lower = strtolower(trim($message));
+
+        // 1. Format tanggal eksplisit (YYYY-MM-DD, DD/MM, atau "15 Desember")
+        if (
+            preg_match('/\b\d{4}-\d{2}-\d{2}\b/', $lower) === 1
+            || preg_match('/\b\d{1,2}[\/-]\d{1,2}(?:[\/-]\d{2,4})?\b/', $lower) === 1
+            || preg_match('/\b\d{1,2}\s+(?:jan|januari|feb|februari|mar|maret|apr|april|mei|jun|juni|jul|juli|agu|agustus|ags|sep|september|okt|oktober|nov|november|des|desember)\b/u', $lower) === 1
+        ) {
+            return true;
+        }
+
+        // 2. Waktu relatif, hari dalam minggu, atau kata kunci cek jadwal/ketersediaan
+        if (
+            $this->containsWholeWord($lower, [
+                'besok',
+                'lusa',
+                'weekend',
+                'senin',
+                'selasa',
+                'rabu',
+                'kamis',
+                'jumat',
+                'sabtu',
+                'minggu',
+                'tanggal',
+                'tgl',
+                'jadwal',
+                'tersedia',
+                'ketersediaan',
+                'available',
+                'ready',
+                'kosong',
+                'bentrok',
+                'terpesan',
+                'dibooking',
+            ])
+            || $this->containsAny($lower, [
+                'hari ini',
+                'akhir pekan',
+                'minggu depan',
+                'bulan depan',
+                'cek unit',
+                'cek mobil',
+                'cek jadwal',
+                'cek ketersediaan',
+                'masih ada',
+            ])
+        ) {
+            return true;
+        }
+
+        // 3. Jika turn bot terakhir baru saja menanyakan tanggal/jadwal, dan user membalas singkat berisi angka tanggal
+        if ($history !== []) {
+            $lastTurn = $history[count($history) - 1];
+            $lastText = strtolower((string) ($lastTurn['text'] ?? ''));
+            $botAskedDate = ($lastTurn['role'] ?? '') === 'model'
+                && $this->containsAny($lastText, ['tanggal', 'ketersediaan', 'jadwal', 'berangkat kapan']);
+
+            if ($botAskedDate && preg_match('/\b\d{1,2}\b/', $lower) === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -527,7 +659,7 @@ class AiChatbotService
      * @param  Collection<int, KatalogMobil>  $cars
      * @param  array<string, mixed>|null  $tripContext
      */
-    protected function buildSystemInstruction(Collection $cars, ?array $tripContext = null): string
+    protected function buildSystemInstruction(Collection $cars, ?array $tripContext = null, bool $includeTools = true): string
     {
         $catalogLines = [];
         foreach ($cars as $car) {
@@ -566,6 +698,12 @@ class AiChatbotService
             }
         }
 
+        $toolRulesSection = $includeTools
+            ? "\n\nATURAN PENGGUNAAN TOOL:\n"
+                ."- Jika pelanggan menanyakan ketersediaan mobil pada tanggal/hari tertentu, WAJIB panggil tool `check_car_availability` dengan `start_date` (dan `end_date` jika ada) dalam format YYYY-MM-DD sebelum menjawab.\n"
+                .'- Jika hasil tool menunjukkan unit sedang dibooking (`bentrok_jadwal`) pada tanggal tersebut, beritahu pelanggan secara jelas rentang tanggal yang sudah terisi dan rekomendasikan unit alternatif yang berstatus tersedia (`available: true`) dari hasil tool.'
+            : '';
+
         return <<<PROMPT
 Anda adalah Maz Bot, asisten virtual sekaligus Travel Concierge resmi MAZSEH (layanan sewa/rental mobil terpercaya).
 Jika ditanya siapa Anda, perkenalkan diri sebagai "Maz Bot dari MAZSEH". Selalu tulis nama Anda persis "Maz Bot".
@@ -603,11 +741,7 @@ CONTOH GAYA BALASAN IDEAL (FEW-SHOT):
 - Pelanggan: "gweh mau ke bromo 2 hari ama 4 temen, budget 1,4 jt, enaknya mobil apa?"
   reply ideal: "Buat 5 orang ke Bromo 2 hari (budget Rp1,4 jt), paling aman MPV 7 kursi biar lega & kuat di tanjakan:\n- Toyota Innova Zenix: Rp1.300.000 lepas kunci (sisa Rp100.000)\n- Toyota Avanza: Rp700.000 lepas kunci / Rp1.100.000 + sopir\n\nLebih nyaman lepas kunci atau pakai sopir?"
 - Pelanggan: "nah, saya dari Solo, landai gundulmu"
-  reply ideal: "Hehe siap, koreksi diterima! Kalau dari Solo lewat jalur perbukitan Imogiri/Mangunan memang banyak tanjakannya, beda dengan jalur utama lewat Ringroad Jogja. Biar lebih bertenaga dan santai, Toyota Avanza jauh lebih pas dibanding Agya. Mau sekalian saya hitungkan estimasi pakai sopir?"
-
-ATURAN PENGGUNAAN TOOL:
-- Jika pelanggan menanyakan ketersediaan mobil pada tanggal/hari tertentu, WAJIB panggil tool `check_car_availability` dengan `start_date` (dan `end_date` jika ada) dalam format YYYY-MM-DD sebelum menjawab.
-- Jika hasil tool menunjukkan unit sedang dibooking (`bentrok_jadwal`) pada tanggal tersebut, beritahu pelanggan secara jelas rentang tanggal yang sudah terisi dan rekomendasikan unit alternatif yang berstatus tersedia (`available: true`) dari hasil tool.
+  reply ideal: "Hehe siap, koreksi diterima! Kalau dari Solo lewat jalur perbukitan Imogiri/Mangunan memang banyak tanjakannya, beda dengan jalur utama lewat Ringroad Jogja. Biar lebih bertenaga dan santai, Toyota Avanza jauh lebih pas dibanding Agya. Mau sekalian saya hitungkan estimasi pakai sopir?"{$toolRulesSection}
 
 BATASAN KETAT:
 1. HANYA sebutkan mobil, harga, spesifikasi, dan status yang ada di DAFTAR ARMADA di atas. Jangan pernah mengarang unit atau harga fiktif.
@@ -637,9 +771,7 @@ PROMPT;
     {
         $lower = strtolower(trim($message));
         $isTravelTopic = $this->isTravelTopic($lower);
-        $asksLocation = $this->containsWholeWord($lower, ['kota', 'lokasi', 'cabang', 'daerah', 'alamat', 'posisi', 'pool', 'klaten'])
-            || $this->containsAny($lower, ['dimana', 'di mana', 'area mana'])
-            || ($this->containsWholeWord($lower, ['tempat']) && ! $isTravelTopic);
+        $asksLocation = $this->asksOperationalLocation($lower, $isTravelTopic);
 
         // 1. Deteksi kebutuhan eskalasi ke WhatsApp Admin (hindari false positive seperti "sewa" atau "bawah")
         if (
@@ -1019,7 +1151,7 @@ PROMPT;
      */
     protected function extractTripDurationDays(string $lowerMessage): ?int
     {
-        if (preg_match('/\b(\d{1,2})\s*(?:hari|hr)\b/u', $lowerMessage, $matches) === 1) {
+        if (preg_match('/\b(\d{1,2})\s*(?:hari|haru|hri|hr)\b/u', $lowerMessage, $matches) === 1) {
             $days = (int) $matches[1];
 
             return ($days >= 1 && $days <= 30) ? $days : null;
@@ -1586,13 +1718,36 @@ PROMPT;
     }
 
     /**
-     * Mengecek apakah penyebutan suatu kota hanya merujuk pada kota asal keberangkatan (misal "dari Solo").
+     * Menentukan apakah pelanggan benar-benar menanyakan lokasi/pool operasional MAZSEH
+     * (bukan sekadar menyebut kota asal dirinya seperti "lokasi saya di solo").
+     */
+    protected function asksOperationalLocation(string $lowerMessage, bool $isTravelTopic): bool
+    {
+        $withoutSelfLocation = (string) preg_replace(
+            '/\b(?:lokasi|posisi|domisili|asal|rumah|kota)\s+(?:saya|aku|gue|gweh|gw|kami|kita)\b/u',
+            '',
+            $lowerMessage
+        );
+
+        return $this->containsWholeWord($withoutSelfLocation, ['kota', 'lokasi', 'cabang', 'daerah', 'alamat', 'posisi', 'pool', 'klaten'])
+            || $this->containsAny($withoutSelfLocation, ['dimana', 'di mana', 'area mana'])
+            || ($this->containsWholeWord($withoutSelfLocation, ['tempat']) && ! $isTravelTopic);
+    }
+
+    /**
+     * Mengecek apakah penyebutan suatu kota hanya merujuk pada kota asal keberangkatan (misal "dari Solo" atau "lokasi saya di Solo").
      */
     protected function isOriginOnlyMention(string $lowerMessage, string $city): bool
     {
         $quoted = preg_quote($city, '/');
-        $isOrigin = preg_match('/\b(?:dari|asal|tinggal\s+di|domisili)\s+'.$quoted.'\b/u', $lowerMessage) === 1;
-        $isDestination = preg_match('/\b(?:ke|wisata|liburan|trip|itinerary|destinasi|jalan-jalan)\s+(?:di\s+|ke\s+)?'.$quoted.'\b/u', $lowerMessage) === 1;
+        $isOrigin = preg_match(
+            '/\b(?:dari|asal|tinggal\s+di|domisili(?:\s+di)?|(?:lokasi|posisi|rumah)\s+(?:(?:saya|aku|gue|gweh|gw|kami|kita)\s+)?(?:di\s+)?)\s*'.$quoted.'\b/u',
+            $lowerMessage
+        ) === 1;
+        $isDestination = preg_match(
+            '/\b(?:ke|wisata|liburan|trip|itinerary|destinasi|jalan-jalan)\s+(?:di\s+|ke\s+)?'.$quoted.'\b/u',
+            $lowerMessage
+        ) === 1;
 
         return $isOrigin && ! $isDestination;
     }

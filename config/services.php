@@ -45,6 +45,7 @@ return [
         'api_revision' => env('GEMINI_API_REVISION', '2026-05-20'),
         'thinking_level' => trim((string) env('GEMINI_THINKING_LEVEL', 'low')),
         'timeout' => (int) env('GEMINI_TIMEOUT', 20),
+        'cooldown_seconds' => (int) env('GEMINI_MODEL_COOLDOWN_SECONDS', 60),
     ],
 
     'whatsapp' => [
