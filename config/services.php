@@ -46,7 +46,7 @@ return [
         'endpoint' => env('GEMINI_ENDPOINT', 'https://generativelanguage.googleapis.com/v1beta/interactions'),
         'api_revision' => env('GEMINI_API_REVISION', '2026-05-20'),
         'thinking_level' => trim((string) env('GEMINI_THINKING_LEVEL', 'low')),
-        'timeout' => (int) env('GEMINI_TIMEOUT', 20),
+        'timeout' => (int) env('GEMINI_TIMEOUT', 8),
     ],
 
     'whatsapp' => [

@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\Models\KatalogMobil;
 use App\Models\Transaksi;
 use App\Models\User;
+use App\Services\AiChatbotService;
 use App\Services\GeminiModelRouter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpClientRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
@@ -1555,5 +1557,92 @@ class AiChatbotTest extends TestCase
         $this->assertSame('gemini-primary', $recorded[0][0]->data()['model'] ?? null);
         $this->assertSame('gemini-backup', $recorded[1][0]->data()['model'] ?? null);
         $this->assertSame('gemini-primary', $recorded[2][0]->data()['model'] ?? null);
+    }
+
+    /**
+     * Memastikan timeout/gangguan koneksi (ConnectionException) menempatkan model ke cooldown singkat dan beralih ke model cadangan.
+     */
+    public function test_timeout_koneksi_memicu_cooldown_singkat_dan_beralih_ke_model_cadangan(): void
+    {
+        Cache::flush();
+
+        config([
+            'services.gemini.api_key' => 'fake-key',
+            'services.gemini.model' => 'gemini-primary',
+            'services.gemini.fallback_models' => ['gemini-backup'],
+            'services.gemini.cooldown_seconds' => 60,
+        ]);
+
+        $attemptedModels = [];
+
+        Http::fake([
+            'https://generativelanguage.googleapis.com/v1beta/interactions' => function (HttpClientRequest $request) use (&$attemptedModels) {
+                $attemptedModels[] = $request->data()['model'] ?? null;
+
+                if (count($attemptedModels) === 1) {
+                    throw new ConnectionException('cURL error 28: Operation timed out after 8001 milliseconds');
+                }
+
+                return Http::response([
+                    'id' => 'int_timeout_backup_'.count($attemptedModels),
+                    'steps' => [
+                        [
+                            'type' => 'model_output',
+                            'content' => [
+                                [
+                                    'type' => 'text',
+                                    'text' => json_encode([
+                                        'reply' => 'Dijawab cepat oleh model cadangan setelah primary timeout.',
+                                        'recommended_slugs' => ['avanza'],
+                                        'needs_whatsapp' => false,
+                                        'suggested_replies' => [],
+                                    ], JSON_THROW_ON_ERROR),
+                                ],
+                            ],
+                        ],
+                    ],
+                ], 200);
+            },
+        ]);
+
+        $this->postJson('/ai-chat', ['message' => 'Halo Maz Bot'])
+            ->assertStatus(200)
+            ->assertJsonPath('reply', 'Dijawab cepat oleh model cadangan setelah primary timeout.');
+
+        $this->assertTrue(app(GeminiModelRouter::class)->isInCooldown('gemini-primary'));
+        $this->assertFalse(app(GeminiModelRouter::class)->isInCooldown('gemini-backup'));
+
+        $this->postJson('/ai-chat', ['message' => 'Pertanyaan kedua'])
+            ->assertStatus(200)
+            ->assertJsonPath('reply', 'Dijawab cepat oleh model cadangan setelah primary timeout.');
+
+        $this->assertSame(['gemini-primary', 'gemini-backup', 'gemini-backup'], $attemptedModels);
+    }
+
+    /**
+     * Memastikan alokasi timeout dinamis tidak membiarkan satu model menghabiskan seluruh budget 20 detik saat model cadangan masih tersedia.
+     */
+    public function test_alokasi_timeout_dinamis_membagi_budget_antar_model_cadangan(): void
+    {
+        $service = new class(app(GeminiModelRouter::class)) extends AiChatbotService
+        {
+            public function exposedResolveAttemptTimeout(float $remainingSeconds, int $remainingModels): int
+            {
+                return $this->resolveAttemptTimeout($remainingSeconds, $remainingModels);
+            }
+        };
+
+        // Meskipun GEMINI_TIMEOUT di env masih 20 detik, model pertama dibatasi 10 detik agar cadangan tetap kebagian waktu
+        config(['services.gemini.timeout' => 20]);
+        $this->assertSame(10, $service->exposedResolveAttemptTimeout(20.0, 3));
+        $this->assertSame(6, $service->exposedResolveAttemptTimeout(10.0, 2));
+        $this->assertSame(4, $service->exposedResolveAttemptTimeout(4.5, 1));
+
+        // Dengan GEMINI_TIMEOUT=8 detik, tiap model mendapat maksimal 8 detik dan sisa waktu terbagi merata
+        config(['services.gemini.timeout' => 8]);
+        $this->assertSame(8, $service->exposedResolveAttemptTimeout(20.0, 3));
+        $this->assertSame(8, $service->exposedResolveAttemptTimeout(17.0, 2));
+        $this->assertSame(8, $service->exposedResolveAttemptTimeout(9.0, 1));
+        $this->assertSame(5, $service->exposedResolveAttemptTimeout(5.4, 1));
     }
 }

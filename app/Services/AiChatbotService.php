@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\KatalogMobil;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -14,6 +15,12 @@ class AiChatbotService
     protected const MAX_TOOL_ITERATIONS = 3;
 
     protected const MAX_TOTAL_GEMINI_SECONDS = 20.0;
+
+    protected const MIN_ATTEMPT_TIMEOUT_SECONDS = 2.0;
+
+    protected const CONNECT_TIMEOUT_SECONDS = 4;
+
+    protected const TIMEOUT_COOLDOWN_SECONDS = 30;
 
     protected const DRIVER_FEE_PER_DAY = 200000;
 
@@ -126,10 +133,14 @@ class AiChatbotService
         $tools = $includeTools ? $this->getToolsDeclaration() : [];
 
         $startedAt = microtime(true);
+        $deadline = $startedAt + self::MAX_TOTAL_GEMINI_SECONDS;
+        $totalCandidates = count($candidateModels);
 
         foreach ($candidateModels as $index => $model) {
             $elapsedSeconds = microtime(true) - $startedAt;
-            if ($index > 0 && $elapsedSeconds >= self::MAX_TOTAL_GEMINI_SECONDS) {
+            $remainingSeconds = $deadline - microtime(true);
+
+            if ($index > 0 && $remainingSeconds < self::MIN_ATTEMPT_TIMEOUT_SECONDS) {
                 Log::warning('Batas waktu total percobaan model Gemini tercapai, beralih ke fallback lokal', [
                     'attempted_models' => $index,
                     'elapsed_seconds' => round($elapsedSeconds, 2),
@@ -138,7 +149,17 @@ class AiChatbotService
                 break;
             }
 
-            $attempt = $this->callGeminiModel($model, $apiKey, $baseInputSteps, $systemInstruction, $tools, $cars);
+            $remainingModels = max(1, $totalCandidates - $index);
+            $attempt = $this->callGeminiModel(
+                $model,
+                $apiKey,
+                $baseInputSteps,
+                $systemInstruction,
+                $tools,
+                $cars,
+                $deadline,
+                $remainingModels
+            );
 
             if ($attempt['status'] === 'ok' && isset($attempt['data'])) {
                 return $attempt['data'];
@@ -174,7 +195,9 @@ class AiChatbotService
         array $baseInputSteps,
         string $systemInstruction,
         array $tools,
-        Collection $cars
+        Collection $cars,
+        ?float $deadline = null,
+        int $remainingModels = 1
     ): array {
         $inputSteps = $baseInputSteps;
 
@@ -225,10 +248,20 @@ class AiChatbotService
         }
 
         try {
+            $effectiveDeadline = $deadline ?? (microtime(true) + self::MAX_TOTAL_GEMINI_SECONDS);
+
             for ($iteration = 0; $iteration < self::MAX_TOOL_ITERATIONS; $iteration++) {
+                $remainingSeconds = $effectiveDeadline - microtime(true);
+
+                if ($iteration > 0 && $remainingSeconds < self::MIN_ATTEMPT_TIMEOUT_SECONDS) {
+                    return ['status' => 'retryable'];
+                }
+
+                $requestTimeout = $this->resolveAttemptTimeout($remainingSeconds, $remainingModels);
                 $payload['input'] = $inputSteps;
 
-                $response = Http::timeout((int) config('services.gemini.timeout', 20))
+                $response = Http::connectTimeout(min(self::CONNECT_TIMEOUT_SECONDS, $requestTimeout))
+                    ->timeout($requestTimeout)
                     ->withHeaders([
                         'x-goog-api-key' => $apiKey,
                         'Api-Revision' => (string) config('services.gemini.api_revision', '2026-05-20'),
@@ -345,13 +378,37 @@ class AiChatbotService
 
             return ['status' => 'retryable'];
         } catch (Throwable $exception) {
+            $isConnectionFailure = $exception instanceof ConnectionException;
+
+            if ($isConnectionFailure) {
+                $this->modelRouter->markUnavailable($model, self::TIMEOUT_COOLDOWN_SECONDS);
+            }
+
             Log::warning('Gagal menghubungi model Gemini', [
                 'model' => $model,
                 'message' => $exception->getMessage(),
+                'cooldown_applied' => $isConnectionFailure,
             ]);
 
             return ['status' => 'retryable'];
         }
+    }
+
+    /**
+     * Menghitung batas waktu HTTP dinamis per percobaan agar sisa budget waktu tetap cukup untuk model cadangan.
+     */
+    protected function resolveAttemptTimeout(float $remainingSeconds, int $remainingModels): int
+    {
+        $configuredTimeout = max(2, (int) config('services.gemini.timeout', 8));
+        $remainingCap = max(2, (int) floor($remainingSeconds));
+
+        if ($remainingModels <= 1) {
+            return min($configuredTimeout, $remainingCap);
+        }
+
+        $sharedBudget = max(6, (int) floor($remainingSeconds / 2));
+
+        return min($configuredTimeout, $remainingCap, $sharedBudget);
     }
 
     /**
