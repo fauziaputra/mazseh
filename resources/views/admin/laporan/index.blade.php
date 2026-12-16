@@ -1,6 +1,6 @@
 <x-layouts.staff title="Laporan Keuangan" heading="Laporan Keuangan">
     @php
-        $formatRupiah = fn (float $amount): string => 'Rp' . number_format($amount, 0, ',', '.');
+        $formatRupiah = fn (float $amount): string => ($amount < 0 ? '-' : '') . 'Rp' . number_format(abs($amount), 0, ',', '.');
         $queryParams = array_filter([
             'start_date' => $startDate,
             'end_date' => $endDate,
@@ -70,7 +70,7 @@
         </div>
         <div class="stat-card">
             <div class="stat-label"><span>Laba Bersih</span><x-icon name="chart" /></div>
-            <span class="stat-value">{{ $formatRupiah((float) $summary['laba_bersih']) }}</span>
+            <span class="stat-value @if((float) $summary['laba_bersih'] < 0) is-negative @endif">{{ $formatRupiah((float) $summary['laba_bersih']) }}</span>
             <span class="stat-note">{{ $summary['total_transaksi'] }} transaksi ({{ $summary['transaksi_selesai'] }} aktif/selesai, {{ $summary['transaksi_dibatalkan'] }} batal)</span>
         </div>
     </section>

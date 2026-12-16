@@ -24,7 +24,7 @@
 </head>
 <body>
     @php
-        $formatRupiah = fn (float $amount): string => 'Rp' . number_format($amount, 0, ',', '.');
+        $formatRupiah = fn (float $amount): string => ($amount < 0 ? '-' : '') . 'Rp' . number_format(abs($amount), 0, ',', '.');
     @endphp
 
     <main class="print-container">

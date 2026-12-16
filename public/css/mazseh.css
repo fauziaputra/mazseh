@@ -2213,6 +2213,10 @@ textarea {
   margin-bottom: 28px;
 }
 
+.stats-grid-3 {
+  grid-template-columns: repeat(3,minmax(0,1fr));
+}
+
 .stat-card {
   background: white;
   border: 1px solid var(--line);
@@ -2242,11 +2246,19 @@ textarea {
   line-height: 1.2;
 }
 
+.stat-value.is-negative {
+  color: var(--red);
+}
+
 .stat-note {
   display: block;
   color: var(--sub);
   font-size: 11px;
   margin-top: 10px;
+}
+
+.stat-note-sub {
+  margin-top: 4px;
 }
 
 .dashboard-grid {
@@ -3409,6 +3421,10 @@ dialog::backdrop {
     gap: 12px;
   }
 
+  .stats-grid-3>.stat-card:first-child {
+    grid-column: 1 / -1;
+  }
+
   .stat-value {
     font-size: 25px;
   }
@@ -3645,6 +3661,10 @@ dialog::backdrop {
 
   .stats-grid {
     grid-template-columns: repeat(4,1fr);
+  }
+
+  .stats-grid-3 {
+    grid-template-columns: repeat(3,1fr);
   }
 
   th,

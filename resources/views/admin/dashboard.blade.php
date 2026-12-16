@@ -1,6 +1,7 @@
 <x-layouts.staff title="Dashboard Eksekutif" heading="Dashboard Eksekutif">
     @php
-        $formatRupiah = fn (float $amount): string => 'Rp' . number_format($amount, 0, ',', '.');
+        $formatRupiah = fn (float $amount): string => ($amount < 0 ? '-' : '') . 'Rp' . number_format(abs($amount), 0, ',', '.');
+        $labaBersih = (float) ($financial['laba_bersih'] ?? 0);
     @endphp
 
     <div class="page-title">
@@ -20,16 +21,12 @@
         </div>
     </div>
 
-    <section class="stats-grid" aria-label="Ringkasan finansial dan armada">
+    <section class="stats-grid stats-grid-3" aria-label="Ringkasan finansial dan armada">
         <div class="stat-card">
-            <div class="stat-label"><span>Pendapatan Bersih</span><x-icon name="wallet" /></div>
-            <span class="stat-value">{{ $formatRupiah((float) ($financial['pendapatan_bersih'] ?? 0)) }}</span>
+            <div class="stat-label"><span>Laba Bersih</span><x-icon name="wallet" /></div>
+            <span class="stat-value @if($labaBersih < 0) is-negative @endif">{{ $formatRupiah($labaBersih) }}</span>
             <span class="stat-note">Kotor {{ $formatRupiah((float) ($financial['pendapatan_kotor'] ?? 0)) }} &bull; Refund {{ $formatRupiah((float) ($financial['total_refund'] ?? 0)) }}</span>
-        </div>
-        <div class="stat-card">
-            <div class="stat-label"><span>Laba Bersih</span><x-icon name="chart" /></div>
-            <span class="stat-value">{{ $formatRupiah((float) ($financial['laba_bersih'] ?? 0)) }}</span>
-            <span class="stat-note">Biaya servis {{ $formatRupiah((float) ($financial['biaya_pemeliharaan'] ?? 0)) }}</span>
+            <span class="stat-note stat-note-sub">Biaya servis {{ $formatRupiah((float) ($financial['biaya_pemeliharaan'] ?? 0)) }}</span>
         </div>
         <div class="stat-card">
             <div class="stat-label"><span>Armada Tersedia</span><x-icon name="car" /></div>
