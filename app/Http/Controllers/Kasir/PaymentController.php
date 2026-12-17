@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Kasir;
 use App\Http\Controllers\Controller;
 use App\Models\LogActivity;
 use App\Models\Pembayaran;
+use App\Notifications\OrderPaymentNotification;
+use App\Services\TransaksiService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,6 +16,8 @@ use Illuminate\View\View;
 
 class PaymentController extends Controller
 {
+    public function __construct(public TransaksiService $transaksiService) {}
+
     /**
      * Filter status yang tersedia di daftar pembayaran kasir.
      *
@@ -128,6 +132,14 @@ class PaymentController extends Controller
             return back()->with('error', $result);
         }
 
+        $approvedPayment = Pembayaran::with('transaksi.user')->find($id);
+        if ($approvedPayment?->transaksi) {
+            $this->transaksiService->markPaymentActionNotificationsAsRead(
+                $approvedPayment->transaksi->user,
+                (int) $approvedPayment->transaksi->id_transaksi
+            );
+        }
+
         return redirect()->route('kasir.payments.show', $id)
             ->with('success', 'Pembayaran diterima. Pesanan kini berstatus Dikonfirmasi.');
     }
@@ -157,6 +169,7 @@ class PaymentController extends Controller
 
             $payment->transaksi->update([
                 'batas_bayar_at' => now()->addHours(max(1, (int) config('mazseh.payment_expiry_hours', 12))),
+                'pengingat_bayar_at' => null,
             ]);
 
             LogActivity::record('pembayaran', 'UPDATE', "Menolak pembayaran {$payment->transaksi->kode_booking}: {$validated['catatan_kasir']}");
@@ -166,6 +179,20 @@ class PaymentController extends Controller
 
         if ($result !== '') {
             return back()->with('error', $result);
+        }
+
+        $rejectedPayment = Pembayaran::with(['transaksi.mobil', 'transaksi.user'])->find($id);
+        $rejectedOrder = $rejectedPayment?->transaksi;
+        if ($rejectedOrder && $rejectedOrder->user?->isPelanggan()) {
+            $this->transaksiService->markPaymentActionNotificationsAsRead(
+                $rejectedOrder->user,
+                (int) $rejectedOrder->id_transaksi
+            );
+            $rejectedOrder->user->notify(new OrderPaymentNotification(
+                $rejectedOrder,
+                OrderPaymentNotification::TYPE_PAYMENT_REJECTED,
+                $validated['catatan_kasir']
+            ));
         }
 
         return redirect()->route('kasir.payments.show', $id)

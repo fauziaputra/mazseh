@@ -6,6 +6,7 @@ use App\Models\KatalogMobil;
 use App\Models\Pembayaran;
 use App\Models\Transaksi;
 use App\Models\User;
+use App\Notifications\OrderPaymentNotification;
 use App\Services\TransaksiService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
@@ -291,6 +292,212 @@ class PaymentExpiryTest extends TestCase
 
         $this->actingAs($user)->get(route('orders.index'))->assertOk();
         $this->assertSame('dibatalkan', $secondExpired->fresh()->status_pesanan);
+    }
+
+    /**
+     * Pastikan booking belum dibayar mengirim notifikasi in-app dan otomatis terbaca saat konfirmasi bayar dikirim atau dibatalkan.
+     */
+    public function test_pending_payment_notification_sent_and_auto_marked_read(): void
+    {
+        $customer = User::factory()->create(['role' => 'pelanggan']);
+        $kasir = User::factory()->create(['role' => 'kasir']);
+        $car = KatalogMobil::where('slug', 'avanza')->firstOrFail();
+        $service = app(TransaksiService::class);
+
+        $order = $service->createBooking($customer, $car, [
+            'start' => now()->addDays(95)->format('Y-m-d'),
+            'end' => now()->addDays(97)->format('Y-m-d'),
+        ]);
+
+        $this->assertSame(1, $customer->unreadNotifications()->count());
+        $pendingNotif = $customer->unreadNotifications()->firstOrFail();
+        $this->assertSame(OrderPaymentNotification::class, $pendingNotif->type);
+        $this->assertSame(OrderPaymentNotification::TYPE_PAYMENT_PENDING, $pendingNotif->data['type']);
+        $this->assertSame('/orders/'.$order->id_transaksi.'/payment', $pendingNotif->data['url']);
+
+        // Walk-in langsung lunas tidak mengirim notifikasi menunggu pembayaran
+        $service->createBooking($customer, $car, [
+            'start' => now()->addDays(99)->format('Y-m-d'),
+            'end' => now()->addDays(100)->format('Y-m-d'),
+            'langsung_lunas' => true,
+            'metode_pembayaran' => 'Tunai di kasir',
+        ], $kasir->id);
+        $this->assertSame(1, $customer->unreadNotifications()->count());
+
+        // Halaman notifikasi menampilkan notifikasi dengan tombol Bayar Sekarang
+        $this->actingAs($customer)
+            ->get(route('notifications.index'))
+            ->assertOk()
+            ->assertSee("Menunggu Pembayaran ({$order->kode_booking})")
+            ->assertSee('Bayar Sekarang');
+
+        // Saat pelanggan mengirim konfirmasi pembayaran, notifikasi menunggu bayar otomatis terbaca
+        $this->actingAs($customer)
+            ->post(route('orders.payment.submit', $order->id_transaksi), [
+                'metode_pembayaran' => 'Transfer bank',
+                'referensi_pembayaran' => 'TRX-NOTIF-001',
+            ])
+            ->assertRedirect(route('orders.confirmed', $order->id_transaksi));
+
+        $this->assertSame(0, $customer->unreadNotifications()->count());
+
+        // Pesanan baru yang dibatalkan pelanggan juga otomatis menandai notifikasi bayar terbaca
+        $cancelledOrder = $service->createBooking($customer, $car, [
+            'start' => now()->addDays(102)->format('Y-m-d'),
+            'end' => now()->addDays(103)->format('Y-m-d'),
+        ]);
+        $this->assertSame(1, $customer->unreadNotifications()->count());
+        $service->cancelOrder($cancelledOrder, 'Batal berangkat', $customer);
+        $this->assertSame(0, $customer->unreadNotifications()->count());
+    }
+
+    /**
+     * Pastikan pengingat pembayaran hanya dikirim sekali saat sisa waktu masuk jendela pengingat dan tidak untuk pesanan menunggu verifikasi.
+     */
+    public function test_payment_reminder_sent_once_within_window_and_skips_ineligible_orders(): void
+    {
+        $this->freezeTime();
+        config()->set('mazseh.payment_expiry_hours', 12);
+        config()->set('mazseh.payment_reminder_hours', 2);
+
+        $customer = User::factory()->create(['role' => 'pelanggan']);
+        $car = KatalogMobil::where('slug', 'agya')->firstOrFail();
+
+        // 1. Layak dikirim pengingat (sisa 90 menit <= 2 jam)
+        $dueOrder = $this->createOrderWithPayment($customer, $car, now()->addDays(105)->format('Y-m-d'), now()->addDays(107)->format('Y-m-d'), [
+            'batas_bayar_at' => now()->addMinutes(90),
+        ]);
+        $customer->notify(new OrderPaymentNotification($dueOrder->load('mobil'), OrderPaymentNotification::TYPE_PAYMENT_PENDING));
+
+        // 2. Belum waktunya (sisa 5 jam > 2 jam)
+        $farOrder = $this->createOrderWithPayment($customer, $car, now()->addDays(109)->format('Y-m-d'), now()->addDays(110)->format('Y-m-d'), [
+            'batas_bayar_at' => now()->addHours(5),
+        ]);
+
+        // 3. Sudah kirim konfirmasi bayar (menunggu verifikasi kasir) -> tidak boleh diingatkan
+        $awaitingOrder = $this->createOrderWithPayment($customer, $car, now()->addDays(112)->format('Y-m-d'), now()->addDays(113)->format('Y-m-d'), [
+            'batas_bayar_at' => now()->addMinutes(45),
+        ], [
+            'status_pembayaran' => 'pending',
+            'waktu_bayar' => now()->subHour(),
+        ]);
+
+        // Dry-run tidak mengubah database
+        $this->artisan('mazseh:expire-unpaid-orders', ['--dry-run' => true])->assertSuccessful();
+        $this->assertNull($dueOrder->fresh()->pengingat_bayar_at);
+
+        // Eksekusi pertama: hanya dueOrder yang dikirimi pengingat, notifikasi pending lamanya ditandai terbaca
+        $this->artisan('mazseh:expire-unpaid-orders')->assertSuccessful();
+
+        $this->assertNotNull($dueOrder->fresh()->pengingat_bayar_at);
+        $this->assertNull($farOrder->fresh()->pengingat_bayar_at);
+        $this->assertNull($awaitingOrder->fresh()->pengingat_bayar_at);
+
+        $unread = $customer->unreadNotifications()->get();
+        $this->assertCount(1, $unread);
+        $this->assertSame(OrderPaymentNotification::TYPE_PAYMENT_REMINDER, $unread->first()->data['type']);
+        $this->assertSame($dueOrder->id_transaksi, $unread->first()->data['transaksi_id']);
+
+        // Eksekusi kedua tidak mengirim pengingat duplikat
+        $this->artisan('mazseh:expire-unpaid-orders')->assertSuccessful();
+        $this->assertSame(
+            1,
+            $customer->notifications()->where('type', OrderPaymentNotification::class)->get()
+                ->where('data.type', OrderPaymentNotification::TYPE_PAYMENT_REMINDER)
+                ->count()
+        );
+
+        // Lazy reminder saat pelanggan membuka /notifikasi
+        $lazyCustomer = User::factory()->create(['role' => 'pelanggan']);
+        $lazyOrder = $this->createOrderWithPayment($lazyCustomer, $car, now()->addDays(115)->format('Y-m-d'), now()->addDays(116)->format('Y-m-d'), [
+            'batas_bayar_at' => now()->addMinutes(60),
+        ]);
+
+        $this->actingAs($lazyCustomer)
+            ->get(route('notifications.index'))
+            ->assertOk()
+            ->assertSee('Pengingat')
+            ->assertSee("Segera Selesaikan Pembayaran ({$lazyOrder->kode_booking})");
+        $this->assertNotNull($lazyOrder->fresh()->pengingat_bayar_at);
+    }
+
+    /**
+     * Pastikan pesanan kedaluwarsa dan penolakan kasir mengirim notifikasi, serta penolakan mereset penanda pengingat.
+     */
+    public function test_expired_and_rejected_orders_notify_customer_and_reset_reminder_flag(): void
+    {
+        $customer = User::factory()->create(['role' => 'pelanggan']);
+        $kasir = User::factory()->create(['role' => 'kasir']);
+        $car = KatalogMobil::where('slug', 'fortuner')->firstOrFail();
+
+        // 1. Pesanan kedaluwarsa -> notifikasi lama terbaca, notifikasi kedaluwarsa terkirim dengan label Kedaluwarsa
+        $expiredOrder = $this->createOrderWithPayment($customer, $car, now()->addDays(120)->format('Y-m-d'), now()->addDays(122)->format('Y-m-d'), [
+            'batas_bayar_at' => now()->subMinutes(5),
+        ]);
+        $customer->notify(new OrderPaymentNotification($expiredOrder->load('mobil'), OrderPaymentNotification::TYPE_PAYMENT_REMINDER));
+
+        $this->artisan('mazseh:expire-unpaid-orders')->assertSuccessful();
+
+        $unread = $customer->unreadNotifications()->get();
+        $this->assertCount(1, $unread);
+        $this->assertSame(OrderPaymentNotification::TYPE_PAYMENT_EXPIRED, $unread->first()->data['type']);
+
+        $this->actingAs($customer)
+            ->get(route('notifications.index'))
+            ->assertOk()
+            ->assertSee('Kedaluwarsa')
+            ->assertSee("Pesanan Dibatalkan Otomatis ({$expiredOrder->kode_booking})");
+
+        // 2. Penolakan kasir (via PaymentController::reject & TransaksiService::verifyPayment) mereset pengingat_bayar_at & mengirim notifikasi ditolak
+        $rejectedCustomer = User::factory()->create(['role' => 'pelanggan']);
+        $orderOne = $this->createOrderWithPayment($rejectedCustomer, $car, now()->addDays(125)->format('Y-m-d'), now()->addDays(126)->format('Y-m-d'), [
+            'batas_bayar_at' => now()->subHour(),
+            'pengingat_bayar_at' => now()->subHours(2),
+        ], [
+            'status_pembayaran' => 'pending',
+            'waktu_bayar' => now()->subHours(2),
+        ]);
+
+        app(TransaksiService::class)->verifyPayment($orderOne->pembayaran, $kasir, false, 'Nominal kurang Rp50.000.');
+        $this->assertNull($orderOne->fresh()->pengingat_bayar_at);
+        $this->assertSame(
+            OrderPaymentNotification::TYPE_PAYMENT_REJECTED,
+            $rejectedCustomer->unreadNotifications()->firstOrFail()->data['type']
+        );
+
+        $orderTwo = $this->createOrderWithPayment($rejectedCustomer, $car, now()->addDays(128)->format('Y-m-d'), now()->addDays(129)->format('Y-m-d'), [
+            'batas_bayar_at' => now()->subHour(),
+            'pengingat_bayar_at' => now()->subHours(2),
+        ], [
+            'status_pembayaran' => 'pending',
+            'waktu_bayar' => now()->subHours(2),
+        ]);
+
+        $this->actingAs($kasir)
+            ->post(route('kasir.payments.reject', $orderTwo->pembayaran->id_pembayaran), [
+                'catatan_kasir' => 'Bukti tidak terbaca.',
+            ])
+            ->assertRedirect();
+
+        $this->assertNull($orderTwo->fresh()->pengingat_bayar_at);
+        $this->assertSame(2, $rejectedCustomer->unreadNotifications()->count());
+
+        // 3. Saat kasir menyetujui pembayaran via PaymentController::approve, notifikasi menunggu bayar otomatis terbaca
+        $approveCustomer = User::factory()->create(['role' => 'pelanggan']);
+        $approveOrder = app(TransaksiService::class)->createBooking($approveCustomer, $car, [
+            'start' => now()->addDays(131)->format('Y-m-d'),
+            'end' => now()->addDays(132)->format('Y-m-d'),
+        ]);
+        $this->assertSame(1, $approveCustomer->unreadNotifications()->count());
+
+        $this->actingAs($kasir)
+            ->post(route('kasir.payments.approve', $approveOrder->pembayaran->id_pembayaran), [
+                'metode_pembayaran' => 'Transfer bank',
+                'referensi_pembayaran' => 'TRF-OK-123',
+            ])
+            ->assertRedirect();
+
+        $this->assertSame(0, $approveCustomer->unreadNotifications()->count());
     }
 
     /**

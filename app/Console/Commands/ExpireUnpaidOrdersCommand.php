@@ -19,19 +19,20 @@ class ExpireUnpaidOrdersCommand extends Command
      *
      * @var string
      */
-    protected $description = 'Batalkan otomatis pesanan belum dibayar yang melewati batas waktu pembayaran.';
+    protected $description = 'Batalkan otomatis pesanan kedaluwarsa dan kirim pengingat pembayaran sebelum tenggat berakhir.';
 
     /**
-     * Jalankan pemeriksaan dan pembatalan otomatis pesanan kedaluwarsa.
+     * Jalankan pemeriksaan, pembatalan otomatis pesanan kedaluwarsa, dan pengiriman pengingat pembayaran.
      */
     public function handle(TransaksiService $transaksiService): int
     {
         $dryRun = (bool) $this->option('dry-run');
         $summary = $transaksiService->expireOverdueOrders($dryRun);
+        $reminderSummary = $transaksiService->sendPaymentReminders($dryRun);
         $prefix = $dryRun ? '[DRY-RUN] ' : '';
 
         $this->info(
-            "{$prefix}Pemeriksaan batas bayar selesai: {$summary['checked']} diperiksa, {$summary['expired']} pesanan dibatalkan otomatis."
+            "{$prefix}Pemeriksaan batas bayar selesai: {$summary['checked']} diperiksa, {$summary['expired']} pesanan dibatalkan otomatis, {$reminderSummary['reminded']} pengingat pembayaran dikirim."
         );
 
         return self::SUCCESS;

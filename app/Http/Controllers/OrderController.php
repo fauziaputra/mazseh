@@ -27,16 +27,8 @@ class OrderController extends Controller
     {
         $user = Auth::user();
 
-        $overdueOrders = Transaksi::with('pembayaran')
-            ->where('user_id', $user->id)
-            ->where('status_pesanan', 'menunggu_pembayaran')
-            ->whereNotNull('batas_bayar_at')
-            ->where('batas_bayar_at', '<=', now())
-            ->get();
-
-        foreach ($overdueOrders as $overdueOrder) {
-            $this->transaksiService->expireOrderIfOverdue($overdueOrder);
-        }
+        $this->transaksiService->expireOverdueOrdersForUser($user->id);
+        $this->transaksiService->sendPaymentRemindersForUser($user->id);
 
         $query = Transaksi::with(['mobil', 'pembayaran'])
             ->where('user_id', $user->id)
@@ -138,6 +130,8 @@ class OrderController extends Controller
         $pembayaran->waktu_verifikasi = null;
         $pembayaran->catatan_kasir = null;
         $pembayaran->save();
+
+        $this->transaksiService->markPaymentActionNotificationsAsRead($user, (int) $transaksi->id_transaksi);
 
         return redirect()->route('orders.confirmed', $transaksi->id_transaksi)
             ->with('success', 'Konfirmasi pembayaran terkirim. Kasir MAZSEH akan memverifikasinya segera.');

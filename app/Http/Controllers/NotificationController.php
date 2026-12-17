@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\TransaksiService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\DatabaseNotification;
@@ -10,6 +11,8 @@ use Illuminate\View\View;
 
 class NotificationController extends Controller
 {
+    public function __construct(public TransaksiService $transaksiService) {}
+
     /**
      * Tampilkan daftar riwayat notifikasi in-app milik pelanggan yang sedang login.
      */
@@ -17,6 +20,8 @@ class NotificationController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        $this->transaksiService->expireOverdueOrdersForUser($user->id);
+        $this->transaksiService->sendPaymentRemindersForUser($user->id);
         $filter = (string) $request->query('filter', 'all');
         $onlyUnread = $filter === 'unread';
 

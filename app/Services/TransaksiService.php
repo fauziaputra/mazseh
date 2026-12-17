@@ -6,8 +6,10 @@ use App\Models\KatalogMobil;
 use App\Models\Pembayaran;
 use App\Models\Transaksi;
 use App\Models\User;
+use App\Notifications\OrderPaymentNotification;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -39,7 +41,7 @@ class TransaksiService
      */
     public function createBooking(User $user, KatalogMobil $car, array $data, ?int $kasirId = null): Transaksi
     {
-        return DB::transaction(function () use ($user, $car, $data, $kasirId): Transaksi {
+        $transaksi = DB::transaction(function () use ($user, $car, $data, $kasirId): Transaksi {
             $currentCar = KatalogMobil::where('id_mobil', $car->id_mobil)->firstOrFail();
 
             $this->expireOverdueOrdersForCar($currentCar->id_mobil);
@@ -115,6 +117,15 @@ class TransaksiService
 
             return $transaksi->load(['mobil', 'pembayaran', 'user']);
         });
+
+        if ($transaksi->status_pesanan === 'menunggu_pembayaran' && $user->isPelanggan()) {
+            $user->notify(new OrderPaymentNotification(
+                $transaksi,
+                OrderPaymentNotification::TYPE_PAYMENT_PENDING
+            ));
+        }
+
+        return $transaksi;
     }
 
     /**
@@ -150,6 +161,7 @@ class TransaksiService
                 if ($lockedPayment->transaksi && $lockedPayment->transaksi->status_pesanan === 'menunggu_pembayaran') {
                     $lockedPayment->transaksi->update([
                         'batas_bayar_at' => $this->nextPaymentDeadline(),
+                        'pengingat_bayar_at' => null,
                     ]);
                 }
 
@@ -163,6 +175,21 @@ class TransaksiService
         });
 
         $pembayaran->refresh();
+
+        $order = $updatedPayment->transaksi?->loadMissing(['mobil', 'user']);
+        $customer = $order?->user;
+
+        if ($order && $customer?->isPelanggan()) {
+            $this->markPaymentActionNotificationsAsRead($customer, (int) $order->id_transaksi);
+
+            if (! $disetujui && $order->status_pesanan === 'menunggu_pembayaran') {
+                $customer->notify(new OrderPaymentNotification(
+                    $order,
+                    OrderPaymentNotification::TYPE_PAYMENT_REJECTED,
+                    $catatan
+                ));
+            }
+        }
 
         return $updatedPayment;
     }
@@ -300,6 +327,8 @@ class TransaksiService
         });
 
         $transaksi->refresh();
+
+        $this->markPaymentActionNotificationsAsRead($updatedOrder->user, (int) $updatedOrder->id_transaksi);
 
         return $updatedOrder;
     }
@@ -570,6 +599,33 @@ class TransaksiService
         if ($expired) {
             $transaksi->refresh();
             $transaksi->loadMissing(['mobil', 'pembayaran', 'user']);
+            $this->markPaymentActionNotificationsAsRead($transaksi->user, (int) $transaksi->id_transaksi);
+
+            if ($transaksi->user?->isPelanggan()) {
+                $transaksi->user->notify(new OrderPaymentNotification(
+                    $transaksi,
+                    OrderPaymentNotification::TYPE_PAYMENT_EXPIRED
+                ));
+            }
+        }
+
+        return $expired;
+    }
+
+    /**
+     * Batalkan otomatis pesanan kedaluwarsa milik satu pelanggan tertentu.
+     */
+    public function expireOverdueOrdersForUser(int $userId): int
+    {
+        $candidates = $this->overdueOrdersQuery()
+            ->where('user_id', $userId)
+            ->get();
+
+        $expired = 0;
+        foreach ($candidates as $order) {
+            if ($this->expireOrderIfOverdue($order)) {
+                $expired++;
+            }
         }
 
         return $expired;
@@ -624,6 +680,163 @@ class TransaksiService
     }
 
     /**
+     * Kirim satu notifikasi pengingat pembayaran bila pesanan sudah memasuki jendela pengingat sebelum tenggat.
+     */
+    public function sendPaymentReminderIfDue(Transaksi $transaksi): bool
+    {
+        $reminderHours = $this->effectivePaymentReminderHours();
+
+        if ($reminderHours <= 0) {
+            return false;
+        }
+
+        $sent = DB::transaction(function () use ($transaksi, $reminderHours): bool {
+            $locked = Transaksi::with('pembayaran')
+                ->lockForUpdate()
+                ->find($transaksi->id_transaksi);
+
+            if (
+                ! $locked
+                || ! $locked->hasActivePaymentDeadline()
+                || $locked->isPaymentExpired()
+                || $locked->pengingat_bayar_at !== null
+                || $locked->batas_bayar_at->gt(now()->addHours($reminderHours))
+            ) {
+                return false;
+            }
+
+            $locked->update([
+                'pengingat_bayar_at' => now(),
+            ]);
+
+            return true;
+        });
+
+        if ($sent) {
+            $transaksi->refresh();
+            $transaksi->loadMissing(['mobil', 'pembayaran', 'user']);
+
+            if ($transaksi->user?->isPelanggan()) {
+                $this->markPaymentActionNotificationsAsRead($transaksi->user, (int) $transaksi->id_transaksi);
+                $transaksi->user->notify(new OrderPaymentNotification(
+                    $transaksi,
+                    OrderPaymentNotification::TYPE_PAYMENT_REMINDER
+                ));
+            }
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Kirim pengingat pembayaran yang jatuh tempo untuk satu pelanggan tertentu.
+     */
+    public function sendPaymentRemindersForUser(int $userId): int
+    {
+        $reminderHours = $this->effectivePaymentReminderHours();
+
+        if ($reminderHours <= 0) {
+            return 0;
+        }
+
+        $candidates = $this->duePaymentRemindersQuery($reminderHours)
+            ->where('user_id', $userId)
+            ->get();
+
+        $reminded = 0;
+        foreach ($candidates as $order) {
+            if ($this->sendPaymentReminderIfDue($order)) {
+                $reminded++;
+            }
+        }
+
+        return $reminded;
+    }
+
+    /**
+     * Kirim notifikasi pengingat pembayaran bagi seluruh pesanan belum dibayar yang mendekati tenggat.
+     *
+     * @return array{checked: int, reminded: int}
+     */
+    public function sendPaymentReminders(bool $dryRun = false): array
+    {
+        $reminderHours = $this->effectivePaymentReminderHours();
+
+        if ($reminderHours <= 0) {
+            return [
+                'checked' => 0,
+                'reminded' => 0,
+            ];
+        }
+
+        $candidates = $this->duePaymentRemindersQuery($reminderHours)->get();
+
+        if ($dryRun) {
+            return [
+                'checked' => $candidates->count(),
+                'reminded' => $candidates->count(),
+            ];
+        }
+
+        $reminded = 0;
+        foreach ($candidates as $order) {
+            if ($this->sendPaymentReminderIfDue($order)) {
+                $reminded++;
+            }
+        }
+
+        return [
+            'checked' => $candidates->count(),
+            'reminded' => $reminded,
+        ];
+    }
+
+    /**
+     * Tandai notifikasi tindakan pembayaran (menunggu bayar, pengingat, ditolak) untuk satu transaksi sebagai sudah dibaca.
+     */
+    public function markPaymentActionNotificationsAsRead(?User $user, int $transaksiId): void
+    {
+        if (! $user || ! $user->isPelanggan()) {
+            return;
+        }
+
+        /** @var list<string> $ids */
+        $ids = $user->unreadNotifications()
+            ->where('type', OrderPaymentNotification::class)
+            ->get()
+            ->filter(static function (DatabaseNotification $notification) use ($transaksiId): bool {
+                $data = is_array($notification->data) ? $notification->data : [];
+
+                return (int) ($data['transaksi_id'] ?? 0) === $transaksiId
+                    && in_array($data['type'] ?? null, OrderPaymentNotification::ACTION_REQUIRED_TYPES, true);
+            })
+            ->pluck('id')
+            ->values()
+            ->all();
+
+        if ($ids !== []) {
+            $user->unreadNotifications()
+                ->whereIn('id', $ids)
+                ->update(['read_at' => now()]);
+        }
+    }
+
+    /**
+     * Hitung jendela pengingat efektif (jam sebelum tenggat) agar selalu lebih kecil dari durasi kedaluwarsa.
+     */
+    private function effectivePaymentReminderHours(): int
+    {
+        $expiryHours = max(1, (int) config('mazseh.payment_expiry_hours', 12));
+        $reminderHours = max(0, (int) config('mazseh.payment_reminder_hours', 2));
+
+        if ($reminderHours <= 0 || $expiryHours <= 1) {
+            return 0;
+        }
+
+        return min($reminderHours, $expiryHours - 1);
+    }
+
+    /**
      * Hitung timestamp tenggat pembayaran baru berdasarkan konfigurasi durasi (jam).
      */
     private function nextPaymentDeadline(): Carbon
@@ -640,11 +853,34 @@ class TransaksiService
      */
     private function overdueOrdersQuery(): Builder
     {
+        return $this->unsubmittedPendingOrdersQuery()
+            ->where('batas_bayar_at', '<=', now());
+    }
+
+    /**
+     * Bangun query transaksi yang mendekati tenggat pembayaran dan belum pernah dikirimi pengingat.
+     *
+     * @return Builder<Transaksi>
+     */
+    private function duePaymentRemindersQuery(int $reminderHours): Builder
+    {
+        return $this->unsubmittedPendingOrdersQuery()
+            ->whereNull('pengingat_bayar_at')
+            ->where('batas_bayar_at', '>', now())
+            ->where('batas_bayar_at', '<=', now()->addHours($reminderHours));
+    }
+
+    /**
+     * Query dasar transaksi menunggu pembayaran yang memiliki tenggat aktif dan belum lunas/menunggu verifikasi kasir.
+     *
+     * @return Builder<Transaksi>
+     */
+    private function unsubmittedPendingOrdersQuery(): Builder
+    {
         return Transaksi::query()
             ->with('pembayaran')
             ->where('status_pesanan', 'menunggu_pembayaran')
             ->whereNotNull('batas_bayar_at')
-            ->where('batas_bayar_at', '<=', now())
             ->whereDoesntHave('pembayaran', function (Builder $query): void {
                 $query->where('status_pembayaran', 'lunas')
                     ->orWhere(function (Builder $awaiting): void {
