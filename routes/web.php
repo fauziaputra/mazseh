@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\KategoriMobilController as AdminKategoriMobilCont
 use App\Http\Controllers\Admin\LaporanController as AdminLaporanController;
 use App\Http\Controllers\Admin\LogActivityController as AdminLogActivityController;
 use App\Http\Controllers\Admin\PemeliharaanController as AdminPemeliharaanController;
+use App\Http\Controllers\Admin\PesanKontakController as AdminPesanKontakController;
 use App\Http\Controllers\Admin\SesiChatAiController as AdminSesiChatAiController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\AiChatController;
@@ -38,7 +39,9 @@ Route::get('/cars/{slug}', [CatalogController::class, 'show'])->name('catalog.sh
 // Informative Pages
 Route::get('/about', [PageController::class, 'about'])->name('about');
 Route::get('/contact', [PageController::class, 'contact'])->name('contact');
-Route::post('/contact', [PageController::class, 'submitContact'])->name('contact.submit');
+Route::post('/contact', [PageController::class, 'submitContact'])
+    ->middleware('throttle:contact-form')
+    ->name('contact.submit');
 Route::get('/terms', [PageController::class, 'terms'])->name('terms');
 Route::get('/privacy', [PageController::class, 'privacy'])->name('privacy');
 
@@ -190,6 +193,15 @@ Route::middleware(['auth', 'role:admin'])
 
         // 8. Monitoring Sesi Chat AI
         Route::get('/chat-ai', [AdminSesiChatAiController::class, 'index'])->name('chat-ai.index');
+
+        // 9. Kotak Masuk Pesan Kontak
+        Route::get('/pesan-kontak', [AdminPesanKontakController::class, 'index'])->name('pesan-kontak.index');
+        Route::patch('/pesan-kontak/{id}/status', [AdminPesanKontakController::class, 'updateStatus'])
+            ->whereNumber('id')
+            ->name('pesan-kontak.update-status');
+        Route::delete('/pesan-kontak/{id}', [AdminPesanKontakController::class, 'destroy'])
+            ->whereNumber('id')
+            ->name('pesan-kontak.destroy');
 
         // Rute armada & aksi cepat pengguna eksisting (kompatibilitas UI & tes panel admin)
         Route::get('/armada', [AdminCarController::class, 'index'])->name('cars.index');

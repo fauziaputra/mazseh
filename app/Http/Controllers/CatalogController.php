@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\KatalogMobil;
 use App\Models\KategoriMobil;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -16,6 +15,12 @@ class CatalogController extends Controller
     public function index(Request $request): View
     {
         $categories = KategoriMobil::orderBy('nama_kategori')->get();
+        $cities = KatalogMobil::query()
+            ->whereNotNull('kota')
+            ->where('kota', '!=', '')
+            ->distinct()
+            ->orderBy('kota')
+            ->pluck('kota');
 
         $start = $request->query('start', now()->addDay()->format('Y-m-d'));
         $end = $request->query('end', now()->addDays(3)->format('Y-m-d'));
@@ -61,7 +66,7 @@ class CatalogController extends Controller
 
         $cars = $query->get();
 
-        return view('public.catalog.index', compact('categories', 'cars', 'start', 'end'));
+        return view('public.catalog.index', compact('categories', 'cities', 'cars', 'start', 'end'));
     }
 
     /**

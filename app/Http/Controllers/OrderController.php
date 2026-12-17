@@ -74,7 +74,32 @@ class OrderController extends Controller
 
         $this->transaksiService->expireOrderIfOverdue($transaksi);
 
-        return view('customer.orders.payment', compact('transaksi'));
+        $rawKasirNumber = config('services.whatsapp.kasir_number')
+            ?: config('services.whatsapp.admin_number', '6285785180423');
+        $kasirNumber = preg_replace('/[^0-9]/', '', (string) $rawKasirNumber) ?: '6285785180423';
+
+        $startLabel = $transaksi->tanggal_mulai?->translatedFormat('d M Y') ?? '-';
+        $endLabel = $transaksi->tanggal_selesai?->translatedFormat('d M Y') ?? '-';
+        $waText = implode("\n", [
+            'Halo Kasir MAZSEH, saya ingin meminta QRIS resmi untuk pembayaran pesanan sewa mobil:',
+            "- Kode Booking: {$transaksi->kode_booking}",
+            '- Nama Penyewa: '.($transaksi->user->name ?? '-'),
+            '- Unit Mobil: '.($transaksi->mobil->merk_model ?? '-'),
+            "- Jadwal Sewa: {$startLabel} s/d {$endLabel} ({$transaksi->duration_days} hari)",
+            "- Total Tagihan: {$transaksi->formatted_total}",
+            'Mohon kirimkan kode QRIS resminya. Terima kasih.',
+        ]);
+        $kasirQrisWaUrl = 'https://wa.me/'.$kasirNumber.'?text='.rawurlencode($waText);
+
+        $bankInfo = [
+            'name' => (string) config('mazseh.bank_name', 'BCA'),
+            'account_number' => (string) config('mazseh.bank_account_number', '800-992-1234'),
+            'account_number_raw' => preg_replace('/[^0-9]/', '', (string) config('mazseh.bank_account_number', '800-992-1234')) ?: '8009921234',
+            'account_holder' => (string) config('mazseh.bank_account_holder', 'PT MAZSEH RENTAL NUSANTARA'),
+            'kasir_hours' => (string) config('mazseh.kasir_hours', '07.00 – 22.00 WIB'),
+        ];
+
+        return view('customer.orders.payment', compact('transaksi', 'kasirQrisWaUrl', 'bankInfo'));
     }
 
     /**

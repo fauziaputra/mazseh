@@ -51,8 +51,10 @@
                         <div class="field">
                             <label for="filter-city">Kota pengambilan</label>
                             <select id="filter-city" name="city">
-                                <option value="Semua kota">Semua kota</option>
-                                <option value="Klaten" {{ request('city') === 'Klaten' ? 'selected' : '' }}>Klaten</option>
+                                <option value="Semua kota" @selected(request('city', 'Semua kota') === 'Semua kota')>Semua kota</option>
+                                @foreach($cities as $city)
+                                    <option value="{{ $city }}" @selected(request('city') === $city)>{{ $city }}</option>
+                                @endforeach
                             </select>
                         </div>
 

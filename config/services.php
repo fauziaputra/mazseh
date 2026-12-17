@@ -51,6 +51,7 @@ return [
 
     'whatsapp' => [
         'admin_number' => env('WHATSAPP_ADMIN_NUMBER', '6285785180423'),
+        'kasir_number' => env('WHATSAPP_KASIR_NUMBER', env('WHATSAPP_ADMIN_NUMBER', '6285785180423')),
     ],
 
     'nominatim' => [

@@ -81,6 +81,11 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(20)->by($key);
         });
 
+        // Batasi pengiriman form kontak publik maksimal 5 kali per menit per IP
+        RateLimiter::for('contact-form', function (Request $request): Limit {
+            return Limit::perMinute(5)->by((string) $request->ip());
+        });
+
         // Bagikan ringkasan notifikasi in-app & peringatan dokumen khusus pelanggan ke header dan layout
         View::composer(['components.header', 'components.layouts.app'], function (BladeView $view): void {
             /** @var User|null $user */
