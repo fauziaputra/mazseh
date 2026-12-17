@@ -44,7 +44,7 @@
                 <x-brand-symbol />
                 <div>
                     <span class="brand-name">MAZ<span>SEH</span></span>
-                    <p class="small muted">PT MAZSEH RENTAL NUSANTARA &bull; Laporan Keuangan &amp; Operasional</p>
+                    <p class="small muted">MAZSEH &bull; Laporan Keuangan &amp; Operasional</p>
                 </div>
             </div>
             <div style="text-align:right;">

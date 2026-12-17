@@ -59,7 +59,7 @@
             </div>
 
             <p class="tiny muted spaced">
-                Dokumen ini merupakan bukti transaksi sah PT MAZSEH RENTAL NUSANTARA. Harap tunjukkan dokumen ini saat serah-terima unit.
+                Dokumen ini merupakan bukti transaksi sah MAZSEH. Harap tunjukkan dokumen ini saat serah-terima unit.
             </p>
 
             <div class="button-row" style="margin-top:32px;">

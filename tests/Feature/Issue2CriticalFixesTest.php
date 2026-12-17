@@ -66,10 +66,10 @@ class Issue2CriticalFixesTest extends TestCase
 
         for ($attempt = 1; $attempt <= 5; $attempt++) {
             $this->post(route('contact.submit'), [
-                'name' => 'Pengirim '.$attempt,
+                'name' => 'Pengirim ' . $attempt,
                 'email' => "pengirim{$attempt}@test.com",
                 'topic' => 'Lainnya',
-                'message' => 'Pesan pengujian rate limiter ke-'.$attempt.' yang cukup panjang.',
+                'message' => 'Pesan pengujian rate limiter ke-' . $attempt . ' yang cukup panjang.',
             ])->assertRedirect();
         }
 
@@ -171,12 +171,12 @@ class Issue2CriticalFixesTest extends TestCase
         config()->set('services.whatsapp.kasir_number', '6285785180423');
         config()->set('mazseh.bank_name', 'BCA');
         config()->set('mazseh.bank_account_number', '800-992-1234');
-        config()->set('mazseh.bank_account_holder', 'PT MAZSEH RENTAL NUSANTARA');
+        config()->set('mazseh.bank_account_holder', 'MAZSEH');
 
         $pelanggan = User::where('email', 'pelanggan@mazseh.demo')->firstOrFail();
         $car = KatalogMobil::where('slug', 'avanza')->firstOrFail();
 
-        $kodeBooking = 'MZS-QRIS-'.strtoupper(Str::random(4));
+        $kodeBooking = 'MZS-QRIS-' . strtoupper(Str::random(4));
         $transaksi = Transaksi::create([
             'user_id' => $pelanggan->id,
             'id_mobil' => $car->id_mobil,
@@ -199,13 +199,13 @@ class Issue2CriticalFixesTest extends TestCase
         $response->assertSee('Minta QRIS ke Kasir via WhatsApp');
         $response->assertSee('data-copy-text="8009921234"', false);
         $response->assertSee('data-copy-text="700000"', false);
-        $response->assertSee('data-copy-text="'.$kodeBooking.'"', false);
+        $response->assertSee('data-copy-text="' . $kodeBooking . '"', false);
         $response->assertSee('id="payment-countdown"', false);
 
         // Pastikan tautan WA benar-benar memuat kode booking transaksi
         $content = $response->getContent();
         $this->assertNotFalse($content);
-        $this->assertMatchesRegularExpression('/https:\/\/wa\.me\/6285785180423\?text=[^"]*'.preg_quote($kodeBooking, '/').'/', $content);
+        $this->assertMatchesRegularExpression('/https:\/\/wa\.me\/6285785180423\?text=[^"]*' . preg_quote($kodeBooking, '/') . '/', $content);
 
         // Pastikan saat validasi gagal dengan old('metode_pembayaran') === 'QRIS', panel QRIS tampil tanpa atribut hidden
         $oldQrisResponse = $this->actingAs($pelanggan)
@@ -226,13 +226,13 @@ class Issue2CriticalFixesTest extends TestCase
         $kategori = KategoriMobil::firstOrFail();
         $otherCityCar = KatalogMobil::where('kota', '!=', 'Yogyakarta')->firstOrFail();
         $suffix = strtolower(Str::random(6));
-        $yogyaModel = 'Honda BR-V Jogja '.strtoupper($suffix);
+        $yogyaModel = 'Honda BR-V Jogja ' . strtoupper($suffix);
 
         KatalogMobil::create([
             'id_kategori' => $kategori->id_kategori,
-            'plat_nomor' => 'AB '.random_int(1000, 9999).' '.strtoupper(Str::random(2)),
+            'plat_nomor' => 'AB ' . random_int(1000, 9999) . ' ' . strtoupper(Str::random(2)),
             'merk_model' => $yogyaModel,
-            'slug' => 'honda-brv-jogja-'.$suffix,
+            'slug' => 'honda-brv-jogja-' . $suffix,
             'harga_sewa' => 420000,
             'status_ketersediaan' => 'tersedia',
             'versi' => 0,

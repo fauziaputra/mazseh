@@ -83,19 +83,19 @@ class OrderController extends Controller
         $waText = implode("\n", [
             'Halo Kasir MAZSEH, saya ingin meminta QRIS resmi untuk pembayaran pesanan sewa mobil:',
             "- Kode Booking: {$transaksi->kode_booking}",
-            '- Nama Penyewa: '.($transaksi->user->name ?? '-'),
-            '- Unit Mobil: '.($transaksi->mobil->merk_model ?? '-'),
+            '- Nama Penyewa: ' . ($transaksi->user->name ?? '-'),
+            '- Unit Mobil: ' . ($transaksi->mobil->merk_model ?? '-'),
             "- Jadwal Sewa: {$startLabel} s/d {$endLabel} ({$transaksi->duration_days} hari)",
             "- Total Tagihan: {$transaksi->formatted_total}",
             'Mohon kirimkan kode QRIS resminya. Terima kasih.',
         ]);
-        $kasirQrisWaUrl = 'https://wa.me/'.$kasirNumber.'?text='.rawurlencode($waText);
+        $kasirQrisWaUrl = 'https://wa.me/' . $kasirNumber . '?text=' . rawurlencode($waText);
 
         $bankInfo = [
             'name' => (string) config('mazseh.bank_name', 'BCA'),
             'account_number' => (string) config('mazseh.bank_account_number', '800-992-1234'),
             'account_number_raw' => preg_replace('/[^0-9]/', '', (string) config('mazseh.bank_account_number', '800-992-1234')) ?: '8009921234',
-            'account_holder' => (string) config('mazseh.bank_account_holder', 'PT MAZSEH RENTAL NUSANTARA'),
+            'account_holder' => (string) config('mazseh.bank_account_holder', 'MAZSEH'),
             'kasir_hours' => (string) config('mazseh.kasir_hours', '07.00 – 22.00 WIB'),
         ];
 
@@ -144,7 +144,7 @@ class OrderController extends Controller
 
         $pembayaran = $transaksi->pembayaran ?? new Pembayaran(['id_transaksi' => $transaksi->id_transaksi]);
         $pembayaran->metode_pembayaran = $validated['metode_pembayaran'];
-        $pembayaran->referensi_pembayaran = $validated['referensi_pembayaran'] ?? 'PAY-'.strtoupper(bin2hex(random_bytes(4)));
+        $pembayaran->referensi_pembayaran = $validated['referensi_pembayaran'] ?? 'PAY-' . strtoupper(bin2hex(random_bytes(4)));
         if ($buktiPath) {
             $pembayaran->bukti_bayar = $buktiPath;
         }
@@ -221,6 +221,6 @@ class OrderController extends Controller
         $this->transaksiService->cancelOrder($order, $validated['alasan_batal'], $user);
 
         return redirect()->route('orders.show', $order->id_transaksi)
-            ->with('success', 'Pesanan '.$order->kode_booking.' telah berhasil dibatalkan.');
+            ->with('success', 'Pesanan ' . $order->kode_booking . ' telah berhasil dibatalkan.');
     }
 }
