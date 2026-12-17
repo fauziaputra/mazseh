@@ -8,6 +8,11 @@
         $isAwaitingVerification = (bool) $payment?->isAwaitingVerification();
         $isRejected = (bool) $payment?->isRejected();
         $isCancelled = $transaksi->status_pesanan === 'dibatalkan';
+        $remainingAmount = max(0, $totalAmount - $paidAmount);
+        $formattedRemaining = 'Rp'.number_format($remainingAmount, 0, ',', '.');
+        $selectedMethod = old('metode_pembayaran', 'Transfer bank');
+        $exactAmountRaw = (string) (int) round($remainingAmount);
+        $paymentExpiryHours = (int) config('mazseh.payment_expiry_hours', 12);
     @endphp
 
     <div class="container">
@@ -82,32 +87,138 @@
                         @csrf
                         <div class="field">
                             <label for="metode_pembayaran">Metode pembayaran</label>
-                            <select id="metode_pembayaran" name="metode_pembayaran">
-                                <option value="Transfer bank" {{ old('metode_pembayaran') === 'Transfer bank' ? 'selected' : '' }}>Transfer Bank (BCA / Mandiri / BNI / BRI)</option>
-                                <option value="QRIS" {{ old('metode_pembayaran') === 'QRIS' ? 'selected' : '' }}>QRIS (Gopay, OVO, Dana, ShopeePay, Mobile Banking)</option>
-                                <option value="Tunai di kasir" {{ old('metode_pembayaran') === 'Tunai di kasir' ? 'selected' : '' }}>Bayar Tunai di Kasir / Pool MAZSEH</option>
+                            <select
+                                id="metode_pembayaran"
+                                name="metode_pembayaran"
+                                @error('metode_pembayaran') class="has-error" aria-invalid="true" aria-describedby="metode-pembayaran-error" @enderror
+                            >
+                                <option value="Transfer bank" @selected($selectedMethod === 'Transfer bank')>Transfer Bank (BCA / Mandiri / BNI / BRI)</option>
+                                <option value="QRIS" @selected($selectedMethod === 'QRIS')>QRIS (Gopay, OVO, Dana, ShopeePay, Mobile Banking)</option>
+                                <option value="Tunai di kasir" @selected($selectedMethod === 'Tunai di kasir')>Bayar Tunai di Kasir / Pool MAZSEH</option>
                             </select>
+                            @error('metode_pembayaran')
+                                <p id="metode-pembayaran-error" class="form-error">{{ $message }}</p>
+                            @enderror
                         </div>
 
-                        <!-- Payment instructions box -->
-                        <div class="panel" style="background:#f8fafc; border-color:#e2e8f0; margin-bottom:20px;">
-                            <h4 style="margin-bottom:8px;">Instruksi Pembayaran</h4>
-                            <p class="small" id="pay-instruction">
-                                Silakan transfer ke rekening resmi MAZSEH:<br>
-                                <strong>BCA: 800-992-1234</strong> a.n. <strong>PT MAZSEH RENTAL NUSANTARA</strong><br>
-                                Cantumkan kode booking <strong>{{ $transaksi->kode_booking }}</strong> pada berita transfer.
+                        <span id="copy-status" class="sr-only" role="status"></span>
+
+                        <!-- Panel 1: Transfer bank -->
+                        <div class="panel" data-pay-panel="Transfer bank" style="background:#f8fafc; border-color:#e2e8f0; margin-bottom:20px;" @if($selectedMethod !== 'Transfer bank') hidden @endif>
+                            <h3 style="font-size:16px; margin-bottom:8px;">Instruksi Transfer Bank</h3>
+                            <p class="small muted" style="margin-bottom:12px;">Transfer sesuai nominal pas ke rekening resmi MAZSEH berikut agar verifikasi lebih cepat.</p>
+                            <div class="od-stack" style="--od-gap:10px;">
+                                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px 16px; padding-bottom:8px; border-bottom:1px solid #e2e8f0;">
+                                    <div>
+                                        <span class="tiny muted" style="display:block;">Bank tujuan</span>
+                                        <strong>{{ $bankInfo['name'] }}</strong>
+                                    </div>
+                                    <div style="text-align:right;">
+                                        <span class="tiny muted" style="display:block;">Atas nama</span>
+                                        <strong>{{ $bankInfo['account_holder'] }}</strong>
+                                    </div>
+                                </div>
+                                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px 16px; padding-bottom:8px; border-bottom:1px solid #e2e8f0;">
+                                    <div>
+                                        <span class="tiny muted" style="display:block;">Nomor rekening</span>
+                                        <strong style="font-size:16px; font-variant-numeric:tabular-nums;">{{ $bankInfo['account_number'] }}</strong>
+                                    </div>
+                                    <button type="button" class="btn btn-outline btn-small" data-copy-text="{{ $bankInfo['account_number_raw'] }}">
+                                        <x-icon name="copy" />
+                                        <span>Salin No. Rek</span>
+                                    </button>
+                                </div>
+                                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px 16px; padding-bottom:8px; border-bottom:1px solid #e2e8f0;">
+                                    <div>
+                                        <span class="tiny muted" style="display:block;">Nominal pas</span>
+                                        <strong style="font-size:16px; font-variant-numeric:tabular-nums;">{{ $formattedRemaining }}</strong>
+                                    </div>
+                                    <button type="button" class="btn btn-outline btn-small" data-copy-text="{{ $exactAmountRaw }}">
+                                        <x-icon name="copy" />
+                                        <span>Salin Nominal</span>
+                                    </button>
+                                </div>
+                                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px 16px;">
+                                    <div>
+                                        <span class="tiny muted" style="display:block;">Berita transfer</span>
+                                        <strong>{{ $transaksi->kode_booking }}</strong>
+                                    </div>
+                                    <button type="button" class="btn btn-outline btn-small" data-copy-text="{{ $transaksi->kode_booking }}">
+                                        <x-icon name="copy" />
+                                        <span>Salin Kode</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Panel 2: QRIS via WhatsApp Kasir -->
+                        <div class="panel" data-pay-panel="QRIS" style="background:#f8fafc; border-color:#e2e8f0; margin-bottom:20px;" @if($selectedMethod !== 'QRIS') hidden @endif>
+                            <h3 style="font-size:16px; margin-bottom:8px;">Pembayaran QRIS via Kasir MAZSEH</h3>
+                            <ol class="small" style="margin:0; padding-inline-start:20px; list-style:decimal; display:grid; gap:6px;">
+                                <li>Klik tombol di bawah untuk menghubungi kasir resmi MAZSEH melalui WhatsApp dan meminta kode QRIS transaksi Anda.</li>
+                                <li>Bayar sesuai nominal pas <strong>{{ $formattedRemaining }}</strong> dan pastikan nama penerima sesuai arahan kasir.</li>
+                                <li>Kembali ke halaman ini, unggah bukti transaksi QRIS, lalu tekan <strong>Kirim Konfirmasi Pembayaran</strong>.</li>
+                            </ol>
+                            <div class="inline-actions" style="margin-top:14px; gap:10px;">
+                                <a href="{{ $kasirQrisWaUrl }}" target="_blank" rel="noopener noreferrer" class="btn btn-dark">
+                                    <x-icon name="phone" />
+                                    <span>Minta QRIS ke Kasir via WhatsApp</span>
+                                </a>
+                                <button type="button" class="btn btn-outline btn-small" data-copy-text="{{ $exactAmountRaw }}">
+                                    <x-icon name="copy" />
+                                    <span>Salin Nominal</span>
+                                </button>
+                            </div>
+                            <p class="tiny muted" style="margin-top:10px;">
+                                Layanan kasir aktif pukul {{ $bankInfo['kasir_hours'] }} dengan batas pembayaran {{ $paymentExpiryHours }} jam. Demi keamanan transaksi, kode QRIS resmi hanya diterbitkan langsung oleh kasir MAZSEH.
+                            </p>
+                        </div>
+
+                        <!-- Panel 3: Tunai di kasir -->
+                        <div class="panel" data-pay-panel="Tunai di kasir" style="background:#f8fafc; border-color:#e2e8f0; margin-bottom:20px;" @if($selectedMethod !== 'Tunai di kasir') hidden @endif>
+                            <h3 style="font-size:16px; margin-bottom:8px;">Pembayaran Tunai di Kasir MAZSEH</h3>
+                            <p class="small" style="margin:0;">
+                                Lakukan pembayaran tunai langsung di loket kasir <strong>Pool MAZSEH</strong> (<strong>Jl. Pemuda No. 88, Klaten</strong>, buka pukul <strong>{{ $bankInfo['kasir_hours'] }}</strong>) dengan menunjukkan kode booking <strong>{{ $transaksi->kode_booking }}</strong>. Tetap tekan <strong>Kirim Konfirmasi Pembayaran</strong> agar kasir menyiapkan unit pesanan Anda.
                             </p>
                         </div>
 
                         <div class="field">
                             <label for="referensi_pembayaran">Nomor Referensi Transfer / No. Transaksi (Opsional)</label>
-                            <input type="text" id="referensi_pembayaran" name="referensi_pembayaran" value="{{ old('referensi_pembayaran') }}" placeholder="Contoh: TRX-12345678">
+                            <input
+                                type="text"
+                                id="referensi_pembayaran"
+                                name="referensi_pembayaran"
+                                value="{{ old('referensi_pembayaran') }}"
+                                autocorrect="off"
+                                autocapitalize="none"
+                                spellcheck="false"
+                                maxlength="100"
+                                placeholder="Contoh: TRX-12345678"
+                                @error('referensi_pembayaran') class="has-error" aria-invalid="true" aria-describedby="referensi-pembayaran-error" @enderror
+                            >
+                            @error('referensi_pembayaran')
+                                <p id="referensi-pembayaran-error" class="form-error">{{ $message }}</p>
+                            @enderror
                         </div>
 
                         <div class="field">
                             <label for="bukti_bayar">Upload Bukti Transfer / Resi (Opsional)</label>
-                            <input type="file" id="bukti_bayar" name="bukti_bayar" accept="image/jpeg,image/png,image/webp" data-compress-image data-max-dimension="1600" data-quality="0.82" data-max-bytes="3145728">
-                            <span class="hint">Format JPG, PNG, atau WebP (maks 3MB, otomatis dikompresi).</span>
+                            <input
+                                type="file"
+                                id="bukti_bayar"
+                                name="bukti_bayar"
+                                accept="image/jpeg,image/png,image/webp"
+                                data-compress-image
+                                data-max-dimension="1600"
+                                data-quality="0.82"
+                                data-max-bytes="3145728"
+                                aria-describedby="{{ $errors->has('bukti_bayar') ? 'bukti-bayar-error ' : '' }}bukti-bayar-hint"
+                                @error('bukti_bayar') class="has-error" aria-invalid="true" @enderror
+                            >
+                            <span id="bukti-bayar-hint" class="hint">Format JPG, PNG, atau WebP (maks 3MB, otomatis dikompresi). Sangat disarankan untuk Transfer Bank &amp; QRIS agar verifikasi lebih cepat.</span>
+                            @error('bukti_bayar')
+                                <p id="bukti-bayar-error" class="form-error">{{ $message }}</p>
+                            @enderror
                         </div>
 
                         <label class="check-label spaced">
@@ -139,7 +250,7 @@
                 </div>
                 <div class="summary-line summary-total">
                     <span>Sisa pembayaran</span>
-                    <strong>Rp{{ number_format(max(0, $totalAmount - $paidAmount), 0, ',', '.') }}</strong>
+                    <strong>{{ $formattedRemaining }}</strong>
                 </div>
 
                 <div class="summary-line">
@@ -157,20 +268,120 @@
     @push('scripts')
     <script>
         (function () {
-            document.getElementById('metode_pembayaran')?.addEventListener('change', function() {
-                const instr = document.getElementById('pay-instruction');
-                if (this.value === 'QRIS') {
-                    instr.innerHTML = 'Scan kode QRIS MAZSEH melalui aplikasi e-wallet atau mobile banking favorit Anda. Kirim konfirmasi setelah membayar, kasir MAZSEH akan memverifikasinya.';
-                } else if (this.value === 'Tunai di kasir') {
-                    instr.innerHTML = 'Silakan lakukan pembayaran tunai secara langsung di loket kasir pool MAZSEH saat pengambilan atau serah-terima unit. Kirim konfirmasi ini agar kasir menyiapkan pesanan Anda.';
-                } else {
-                    instr.innerHTML = 'Silakan transfer ke rekening resmi MAZSEH:<br><strong>BCA: 800-992-1234</strong> a.n. <strong>PT MAZSEH RENTAL NUSANTARA</strong><br>Cantumkan kode booking <strong>{{ $transaksi->kode_booking }}</strong> pada berita transfer.';
+            const paymentForm = document.getElementById('payment-submit-form');
+            const methodSelect = document.getElementById('metode_pembayaran');
+            const panels = document.querySelectorAll('[data-pay-panel]');
+            const copyStatus = document.getElementById('copy-status');
+            const copyTimers = new WeakMap();
+            let statusTimer = 0;
+            let lastStatusMessage = '';
+
+            function syncPaymentPanel() {
+                if (!methodSelect) return;
+                const current = methodSelect.value;
+                panels.forEach(function (panel) {
+                    panel.hidden = panel.dataset.payPanel !== current;
+                });
+            }
+
+            if (methodSelect) {
+                methodSelect.addEventListener('change', syncPaymentPanel);
+                syncPaymentPanel();
+            }
+
+            function legacyCopy(text) {
+                const previousFocus = document.activeElement;
+                const textarea = document.createElement('textarea');
+                textarea.value = text;
+                textarea.setAttribute('readonly', '');
+                textarea.style.cssText = 'position:fixed;inset-block-start:0;opacity:0';
+                document.body.append(textarea);
+                textarea.select();
+                textarea.setSelectionRange(0, textarea.value.length);
+                try {
+                    return document.execCommand('copy');
+                } finally {
+                    textarea.remove();
+                    if (previousFocus && typeof previousFocus.focus === 'function') {
+                        previousFocus.focus({ preventScroll: true });
+                    }
                 }
-            });
+            }
+
+            async function copyText(text) {
+                if (window.isSecureContext && navigator.clipboard && navigator.clipboard.writeText) {
+                    try {
+                        await navigator.clipboard.writeText(text);
+                        return true;
+                    } catch (_) {
+                        // Lanjut ke fallback bila izin clipboard ditolak pada konteks ini.
+                    }
+                }
+                try {
+                    return legacyCopy(text);
+                } catch (_) {
+                    return false;
+                }
+            }
+
+            function reportCopy(btn, ok) {
+                const label = btn.querySelector('span');
+                const original = label ? (label.dataset.originalLabel || label.textContent.trim()) : '';
+
+                window.clearTimeout(copyTimers.get(btn));
+                btn.removeAttribute('data-copied');
+                btn.removeAttribute('data-failed');
+                btn.setAttribute(ok ? 'data-copied' : 'data-failed', '');
+
+                if (label) {
+                    label.dataset.originalLabel = original;
+                    label.textContent = ok ? 'Tersalin' : 'Gagal menyalin';
+                }
+
+                if (copyStatus) {
+                    window.clearTimeout(statusTimer);
+                    let message = ok
+                        ? (original ? original + ' berhasil disalin' : 'Tersalin')
+                        : 'Gagal menyalin ke papan klip';
+                    if (message === lastStatusMessage) {
+                        message += '\u00A0';
+                    }
+                    lastStatusMessage = message;
+                    copyStatus.textContent = '';
+                    window.requestAnimationFrame(function () {
+                        if (document.contains(copyStatus)) {
+                            copyStatus.textContent = message;
+                        }
+                    });
+                    statusTimer = window.setTimeout(function () {
+                        if (document.contains(copyStatus)) {
+                            copyStatus.textContent = '';
+                        }
+                    }, 2000);
+                }
+
+                copyTimers.set(btn, window.setTimeout(function () {
+                    btn.removeAttribute('data-copied');
+                    btn.removeAttribute('data-failed');
+                    if (label && document.contains(label)) {
+                        label.textContent = original;
+                    }
+                }, 2000));
+            }
+
+            if (paymentForm) {
+                paymentForm.addEventListener('click', async function (event) {
+                    const btn = event.target instanceof Element ? event.target.closest('button[data-copy-text]') : null;
+                    if (!btn) return;
+                    const value = btn.dataset.copyText || '';
+                    if (!value) return;
+                    const ok = await copyText(value);
+                    reportCopy(btn, ok);
+                });
+            }
 
             const countdownEl = document.getElementById('payment-countdown');
             const bannerEl = document.getElementById('payment-deadline-banner');
-            const paymentForm = document.getElementById('payment-submit-form');
             if (!countdownEl) {
                 return;
             }

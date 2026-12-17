@@ -30,7 +30,12 @@ class HomeController extends Controller
 
         $cars = $carsQuery->get();
 
-        $cities = KatalogMobil::query()->distinct()->orderBy('kota')->pluck('kota');
+        $cities = KatalogMobil::query()
+            ->whereNotNull('kota')
+            ->where('kota', '!=', '')
+            ->distinct()
+            ->orderBy('kota')
+            ->pluck('kota');
         $heroSlides = $this->buildHeroSlides();
 
         return view('public.home', compact('categories', 'cars', 'cities', 'heroSlides'));
@@ -96,7 +101,7 @@ class HomeController extends Controller
                 'eyebrow' => $isFirst ? 'Setiap perjalanan punya cerita' : ($car->label ?: 'Armada pilihan MAZSEH'),
                 'title' => $isFirst
                     ? 'Tujuan Anda.<br>Mobilnya, <span>MAZSEH.</span>'
-                    : e($car->merk_model) . '<br><span>' . e($car->label ?: $categoryName) . '.</span>',
+                    : e($car->merk_model).'<br><span>'.e($car->label ?: $categoryName).'.</span>',
                 'is_primary_heading' => $isFirst,
                 'description' => $isFirst
                     ? 'Dari urusan kerja hingga waktu bersama keluarga. Pilih mobil yang pas, atur jadwal, dan mulai perjalanan Anda dengan tenang.'
@@ -105,9 +110,9 @@ class HomeController extends Controller
                 'cta_url' => $isFirst ? route('catalog.index') : route('catalog.show', $car->slug),
                 'word' => $word !== '' ? $word : 'MAZSEH',
                 'image' => asset(ltrim((string) $car->foto_mobil, '/')),
-                'alt' => $car->merk_model . ', ' . $categoryName . ' pilihan MAZSEH',
+                'alt' => $car->merk_model.', '.$categoryName.' pilihan MAZSEH',
                 'car_name' => $car->merk_model,
-                'car_meta' => $categoryName . ' • ' . $car->jumlah_kursi . ' penumpang',
+                'car_meta' => $categoryName.' • '.$car->jumlah_kursi.' penumpang',
             ];
         })->all();
     }

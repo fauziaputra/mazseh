@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\PesanKontak;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class PageController extends Controller
@@ -31,12 +34,22 @@ class PageController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:80'],
-            'email' => ['required', 'email'],
-            'topic' => ['required', 'string'],
+            'email' => ['required', 'email', 'max:120'],
+            'topic' => ['required', 'string', Rule::in(PesanKontak::ALLOWED_TOPICS)],
             'message' => ['required', 'string', 'min:10', 'max:1000'],
         ]);
 
-        return back()->with('success', 'Terima kasih, ' . $validated['name'] . '! Pesan Anda telah kami terima dan tim kami akan segera membalas ke email Anda.');
+        PesanKontak::create([
+            'user_id' => Auth::id(),
+            'nama' => trim($validated['name']),
+            'email' => trim($validated['email']),
+            'topik' => $validated['topic'],
+            'pesan' => trim($validated['message']),
+            'status' => 'baru',
+            'ip_address' => $request->ip(),
+        ]);
+
+        return back()->with('success', 'Terima kasih, '.$validated['name'].'! Pesan Anda telah kami terima dan tim kami akan segera membalas ke email Anda.');
     }
 
     /**

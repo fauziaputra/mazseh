@@ -8,6 +8,9 @@
     $isAdminArea = request()->routeIs('admin.*') || (request()->routeIs('staff.*') && $staff->hasRole('admin'));
     $panelName = $isAdminArea ? 'Admin' : 'Kasir';
     $pendingDocumentCount = \App\Models\DocumentPelanggan::where('status_verifikasi', 'menunggu_validasi')->count();
+    $unreadContactCount = $staff->hasRole('admin') && \Illuminate\Support\Facades\Schema::hasTable('pesan_kontak')
+        ? \App\Models\PesanKontak::unread()->count()
+        : 0;
 @endphp
 
 <!doctype html>
@@ -41,20 +44,21 @@
                 @if($staff->hasRole('admin'))
                     <span class="workspace-label">ADMIN</span>
                     @foreach([
-                        ['admin.dashboard', ['admin.dashboard'], 'chart', 'Dashboard', 0],
-                        ['admin.mobil.index', ['admin.mobil.*', 'admin.cars.*'], 'car', 'Armada', 0],
-                        ['admin.kategori.index', ['admin.kategori.*'], 'folder', 'Kategori', 0],
-                        ['admin.pemeliharaan.index', ['admin.pemeliharaan.*'], 'wrench', 'Pemeliharaan', 0],
-                        ['admin.users.index', ['admin.users.*'], 'users', 'Pengguna', $pendingDocumentCount],
-                        ['admin.laporan.index', ['admin.laporan.*'], 'receipt', 'Laporan', 0],
-                        ['admin.logs.index', ['admin.logs.*'], 'shield', 'Audit Log', 0],
-                        ['admin.chat-ai.index', ['admin.chat-ai.*'], 'spark', 'Maz Bot', 0],
-                    ] as [$routeName, $patterns, $icon, $label, $count])
+                        ['admin.dashboard', ['admin.dashboard'], 'chart', 'Dashboard', 0, ''],
+                        ['admin.mobil.index', ['admin.mobil.*', 'admin.cars.*'], 'car', 'Armada', 0, ''],
+                        ['admin.kategori.index', ['admin.kategori.*'], 'folder', 'Kategori', 0, ''],
+                        ['admin.pemeliharaan.index', ['admin.pemeliharaan.*'], 'wrench', 'Pemeliharaan', 0, ''],
+                        ['admin.users.index', ['admin.users.*'], 'users', 'Pengguna', $pendingDocumentCount, 'dokumen menunggu verifikasi'],
+                        ['admin.laporan.index', ['admin.laporan.*'], 'receipt', 'Laporan', 0, ''],
+                        ['admin.logs.index', ['admin.logs.*'], 'shield', 'Audit Log', 0, ''],
+                        ['admin.chat-ai.index', ['admin.chat-ai.*'], 'spark', 'Maz Bot', 0, ''],
+                        ['admin.pesan-kontak.index', ['admin.pesan-kontak.*'], 'mail', 'Pesan Masuk', $unreadContactCount, 'pesan masuk belum dibaca'],
+                    ] as [$routeName, $patterns, $icon, $label, $count, $countLabel])
                         <a href="{{ route($routeName) }}" class="sidebar-link {{ request()->routeIs(...$patterns) ? 'active' : '' }}" @if(request()->routeIs(...$patterns)) aria-current="page" @endif>
                             <x-icon :name="$icon" />
                             <span>{{ $label }}</span>
                             @if($count > 0)
-                                <span class="nav-count" aria-label="{{ $count }} dokumen menunggu verifikasi">{{ $count }}</span>
+                                <span class="nav-count" aria-label="{{ $count }} {{ $countLabel }}">{{ $count }}</span>
                             @endif
                         </a>
                     @endforeach
