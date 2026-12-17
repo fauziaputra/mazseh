@@ -67,7 +67,18 @@
                             <span><strong>Pembayaran sebelumnya ditolak kasir.</strong> {{ $payment->catatan_kasir ?? 'Bukti pembayaran tidak sesuai.' }} Silakan kirim ulang konfirmasi di bawah.</span>
                         </div>
                     @endif
-                    <form action="{{ route('orders.payment.submit', $transaksi->id_transaksi) }}" method="POST" enctype="multipart/form-data" style="margin-top:24px;">
+                    @if($transaksi->hasActivePaymentDeadline())
+                        <div class="notice warning" id="payment-deadline-banner" style="margin-top:20px;">
+                            <x-icon name="clock" />
+                            <div class="grow">
+                                <strong>Selesaikan pembayaran sebelum <time datetime="{{ $transaksi->batas_bayar_at->toIso8601String() }}">{{ $transaksi->batas_bayar_at->translatedFormat('d M Y, H:i') }} WIB</time></strong>
+                                <p class="small" style="color:inherit; margin-top:2px;">
+                                    Sisa waktu: <time id="payment-countdown" aria-live="off" style="font-weight:700;" data-expires-at="{{ $transaksi->batas_bayar_at->toIso8601String() }}" data-timezone="{{ config('app.timezone', 'Asia/Jakarta') }}">--:--:--</time>. Pesanan otomatis dibatalkan jika melewati batas waktu.
+                                </p>
+                            </div>
+                        </div>
+                    @endif
+                    <form id="payment-submit-form" action="{{ route('orders.payment.submit', $transaksi->id_transaksi) }}" method="POST" enctype="multipart/form-data" style="margin-top:24px;">
                         @csrf
                         <div class="field">
                             <label for="metode_pembayaran">Metode pembayaran</label>
@@ -145,16 +156,125 @@
 
     @push('scripts')
     <script>
-        document.getElementById('metode_pembayaran')?.addEventListener('change', function() {
-            const instr = document.getElementById('pay-instruction');
-            if (this.value === 'QRIS') {
-                instr.innerHTML = 'Scan kode QRIS MAZSEH melalui aplikasi e-wallet atau mobile banking favorit Anda. Kirim konfirmasi setelah membayar, kasir MAZSEH akan memverifikasinya.';
-            } else if (this.value === 'Tunai di kasir') {
-                instr.innerHTML = 'Silakan lakukan pembayaran tunai secara langsung di loket kasir pool MAZSEH saat pengambilan atau serah-terima unit. Kirim konfirmasi ini agar kasir menyiapkan pesanan Anda.';
-            } else {
-                instr.innerHTML = 'Silakan transfer ke rekening resmi MAZSEH:<br><strong>BCA: 800-992-1234</strong> a.n. <strong>PT MAZSEH RENTAL NUSANTARA</strong><br>Cantumkan kode booking <strong>{{ $transaksi->kode_booking }}</strong> pada berita transfer.';
+        (function () {
+            document.getElementById('metode_pembayaran')?.addEventListener('change', function() {
+                const instr = document.getElementById('pay-instruction');
+                if (this.value === 'QRIS') {
+                    instr.innerHTML = 'Scan kode QRIS MAZSEH melalui aplikasi e-wallet atau mobile banking favorit Anda. Kirim konfirmasi setelah membayar, kasir MAZSEH akan memverifikasinya.';
+                } else if (this.value === 'Tunai di kasir') {
+                    instr.innerHTML = 'Silakan lakukan pembayaran tunai secara langsung di loket kasir pool MAZSEH saat pengambilan atau serah-terima unit. Kirim konfirmasi ini agar kasir menyiapkan pesanan Anda.';
+                } else {
+                    instr.innerHTML = 'Silakan transfer ke rekening resmi MAZSEH:<br><strong>BCA: 800-992-1234</strong> a.n. <strong>PT MAZSEH RENTAL NUSANTARA</strong><br>Cantumkan kode booking <strong>{{ $transaksi->kode_booking }}</strong> pada berita transfer.';
+                }
+            });
+
+            const countdownEl = document.getElementById('payment-countdown');
+            const bannerEl = document.getElementById('payment-deadline-banner');
+            const paymentForm = document.getElementById('payment-submit-form');
+            if (!countdownEl) {
+                return;
             }
-        });
+
+            const expiresAtIso = countdownEl.dataset.expiresAt || '';
+            const timeZone = countdownEl.dataset.timezone || 'Asia/Jakarta';
+            if (!expiresAtIso) {
+                return;
+            }
+
+            const hasTemporal = typeof Temporal !== 'undefined' && Temporal.Now && Temporal.Instant;
+            const durationFormatter = typeof Intl !== 'undefined' && typeof Intl.DurationFormat === 'function'
+                ? new Intl.DurationFormat('id-ID', { style: 'long' })
+                : null;
+
+            let deadlineZoned = null;
+            let expiresAtMs = NaN;
+
+            if (hasTemporal) {
+                try {
+                    deadlineZoned = Temporal.Instant.from(expiresAtIso).toZonedDateTimeISO(timeZone);
+                } catch (_) {
+                    deadlineZoned = null;
+                }
+            }
+            if (!deadlineZoned) {
+                expiresAtMs = Date.parse(expiresAtIso);
+                if (Number.isNaN(expiresAtMs)) {
+                    return;
+                }
+            }
+
+            function formatFallbackDuration(hours, minutes, seconds) {
+                const parts = [];
+                if (hours > 0) parts.push(hours + ' jam');
+                if (hours > 0 || minutes > 0) parts.push(String(minutes).padStart(2, '0') + ' menit');
+                parts.push(String(seconds).padStart(2, '0') + ' detik');
+                return parts.join(' ');
+            }
+
+            function markExpired() {
+                countdownEl.textContent = 'Waktu pembayaran habis';
+                countdownEl.removeAttribute('datetime');
+                if (bannerEl) {
+                    bannerEl.classList.remove('warning');
+                    bannerEl.classList.add('error');
+                    bannerEl.setAttribute('role', 'alert');
+                }
+                const submitBtn = paymentForm?.querySelector('button[type="submit"]');
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                }
+            }
+
+            let timerId = 0;
+
+            function tick() {
+                if (!document.contains(countdownEl)) {
+                    window.clearInterval(timerId);
+                    return false;
+                }
+
+                if (deadlineZoned) {
+                    const nowZoned = Temporal.Now.zonedDateTimeISO(timeZone);
+                    const remaining = nowZoned.until(deadlineZoned, {
+                        largestUnit: 'hour',
+                        smallestUnit: 'second',
+                        roundingMode: 'trunc',
+                    });
+
+                    if (remaining.sign <= 0) {
+                        window.clearInterval(timerId);
+                        markExpired();
+                        return false;
+                    }
+
+                    countdownEl.setAttribute('datetime', remaining.toString());
+                    countdownEl.textContent = durationFormatter
+                        ? durationFormatter.format(remaining)
+                        : formatFallbackDuration(remaining.hours, remaining.minutes, remaining.seconds);
+                    return true;
+                }
+
+                const remainingSec = Math.floor((expiresAtMs - Date.now()) / 1000);
+                if (remainingSec <= 0) {
+                    window.clearInterval(timerId);
+                    markExpired();
+                    return false;
+                }
+
+                const hours = Math.floor(remainingSec / 3600);
+                const minutes = Math.floor((remainingSec % 3600) / 60);
+                const seconds = remainingSec % 60;
+                countdownEl.setAttribute('datetime', 'PT' + hours + 'H' + minutes + 'M' + seconds + 'S');
+                countdownEl.textContent = durationFormatter
+                    ? durationFormatter.format({ hours, minutes, seconds })
+                    : formatFallbackDuration(hours, minutes, seconds);
+                return true;
+            }
+
+            if (tick()) {
+                timerId = window.setInterval(tick, 1000);
+            }
+        })();
     </script>
     @endpush
 </x-layouts.app>

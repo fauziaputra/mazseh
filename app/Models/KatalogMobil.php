@@ -91,6 +91,18 @@ class KatalogMobil extends Model
             ->when($excludeTransaksiId, function ($query, int $id): void {
                 $query->where('id_transaksi', '!=', $id);
             })
+            ->where(function ($query): void {
+                $query->where('status_pesanan', '!=', 'menunggu_pembayaran')
+                    ->orWhereNull('batas_bayar_at')
+                    ->orWhere('batas_bayar_at', '>', now())
+                    ->orWhereHas('pembayaran', function ($paymentQuery): void {
+                        $paymentQuery->where('status_pembayaran', 'lunas')
+                            ->orWhere(function ($awaiting): void {
+                                $awaiting->where('status_pembayaran', 'pending')
+                                    ->whereNotNull('waktu_bayar');
+                            });
+                    });
+            })
             ->where(function ($query) use ($start, $end): void {
                 $query->where('tanggal_mulai', '<', $end)
                     ->where('tanggal_selesai', '>', $start);

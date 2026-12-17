@@ -246,6 +246,14 @@
                                 <span>Koordinat GPS</span>
                                 <strong id="conf-gps">-</strong>
                             </div>
+                            <div class="summary-line">
+                                <span>Jadwal &amp; Durasi</span>
+                                <strong id="conf-schedule">-</strong>
+                            </div>
+                            <div class="summary-line">
+                                <span>Estimasi Total Biaya</span>
+                                <strong id="conf-total">-</strong>
+                            </div>
                         </div>
 
                         <hr class="rule">
@@ -275,12 +283,12 @@
             </div>
 
             <!-- Sticky Booking Summary -->
-            <x-booking-summary 
-                :car="$car" 
-                :start="$start" 
-                :end="$end" 
-                :time="'09:00'" 
-                :service="'Lepas kunci'" 
+            <x-booking-summary
+                :car="$car"
+                :start="old('start', $start)"
+                :end="old('end', $end)"
+                :time="old('waktu_ambil', '09:00')"
+                :service="old('opsi_pengemudi', 'Lepas kunci')"
             />
         </div>
     </div>
@@ -408,10 +416,207 @@
                 }
             });
 
+            // Live sync ringkasan sewa (sidebar + Step 3)
+            const startInput = document.getElementById('start');
+            const endInput = document.getElementById('end');
+            const timeInput = document.getElementById('waktu_ambil');
+            const driverSelect = document.getElementById('opsi_pengemudi');
+            const summaryAside = document.getElementById('booking-summary');
+            const summaryPickupDate = document.getElementById('summary-pickup-date');
+            const summaryPickupTime = document.getElementById('summary-pickup-time');
+            const summaryReturnDate = document.getElementById('summary-return-date');
+            const summaryReturnTime = document.getElementById('summary-return-time');
+            const summaryRentalLabel = document.getElementById('summary-rental-label');
+            const summaryRentalTotal = document.getElementById('summary-rental-total');
+            const summaryDriverLabel = document.getElementById('summary-driver-label');
+            const summaryDriverTotal = document.getElementById('summary-driver-total');
+            const summaryGrandTotal = document.getElementById('summary-grand-total');
+            const confSchedule = document.getElementById('conf-schedule');
+            const confTotal = document.getElementById('conf-total');
+
+            const rupiahFormatter = new Intl.NumberFormat('id-ID');
+            const shortDateUtcFormatter = new Intl.DateTimeFormat('id-ID', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+                timeZone: 'UTC',
+            });
+
+            function formatRupiah(amount) {
+                return 'Rp' + rupiahFormatter.format(Math.round(amount));
+            }
+
+            function parseIsoParts(iso) {
+                const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((iso || '').trim());
+                if (!match) {
+                    return null;
+                }
+                return [Number(match[1]), Number(match[2]), Number(match[3])];
+            }
+
+            function diffPlainDays(startStr, endStr) {
+                if (!startStr || !endStr) {
+                    return null;
+                }
+                if (typeof Temporal !== 'undefined' && Temporal.PlainDate) {
+                    try {
+                        const startDate = Temporal.PlainDate.from(startStr);
+                        const endDate = Temporal.PlainDate.from(endStr);
+                        return startDate.until(endDate, { largestUnit: 'days' }).days;
+                    } catch (_) {
+                        return null;
+                    }
+                }
+                const startParts = parseIsoParts(startStr);
+                const endParts = parseIsoParts(endStr);
+                if (!startParts || !endParts) {
+                    return null;
+                }
+                const startUtc = Date.UTC(startParts[0], startParts[1] - 1, startParts[2]);
+                const endUtc = Date.UTC(endParts[0], endParts[1] - 1, endParts[2]);
+                return Math.round((endUtc - startUtc) / 86400000);
+            }
+
+            function nextDayIso(dateStr) {
+                if (!dateStr) {
+                    return '';
+                }
+                if (typeof Temporal !== 'undefined' && Temporal.PlainDate) {
+                    try {
+                        return Temporal.PlainDate.from(dateStr).add({ days: 1 }).toString();
+                    } catch (_) {
+                        return '';
+                    }
+                }
+                const parts = parseIsoParts(dateStr);
+                if (!parts) {
+                    return '';
+                }
+                const next = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + 1));
+                const year = next.getUTCFullYear();
+                const month = String(next.getUTCMonth() + 1).padStart(2, '0');
+                const day = String(next.getUTCDate()).padStart(2, '0');
+                return year + '-' + month + '-' + day;
+            }
+
+            function comparePlainDates(firstStr, secondStr) {
+                if (typeof Temporal !== 'undefined' && Temporal.PlainDate) {
+                    try {
+                        return Temporal.PlainDate.compare(
+                            Temporal.PlainDate.from(firstStr),
+                            Temporal.PlainDate.from(secondStr)
+                        );
+                    } catch (_) {
+                        return null;
+                    }
+                }
+                const firstParts = parseIsoParts(firstStr);
+                const secondParts = parseIsoParts(secondStr);
+                if (!firstParts || !secondParts) {
+                    return null;
+                }
+                const firstUtc = Date.UTC(firstParts[0], firstParts[1] - 1, firstParts[2]);
+                const secondUtc = Date.UTC(secondParts[0], secondParts[1] - 1, secondParts[2]);
+                return firstUtc === secondUtc ? 0 : (firstUtc < secondUtc ? -1 : 1);
+            }
+
+            function formatShortDate(iso) {
+                if (!iso) {
+                    return '-';
+                }
+                if (typeof Temporal !== 'undefined' && Temporal.PlainDate) {
+                    try {
+                        return Temporal.PlainDate.from(iso).toLocaleString('id-ID', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                        });
+                    } catch (_) {}
+                }
+                const parts = parseIsoParts(iso);
+                if (!parts) {
+                    return iso;
+                }
+                return shortDateUtcFormatter.format(new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])));
+            }
+
+            function formatPickupTime(rawTime) {
+                const trimmed = (rawTime || '').trim();
+                if (!trimmed) {
+                    return '09:00';
+                }
+                if (typeof Temporal !== 'undefined' && Temporal.PlainTime) {
+                    try {
+                        return Temporal.PlainTime.from(trimmed).toString({ smallestUnit: 'minute' });
+                    } catch (_) {}
+                }
+                const match = /^(\d{2}:\d{2})/.exec(trimmed);
+                return match ? match[1] : trimmed;
+            }
+
+            function computeRentalPricing() {
+                const dailyRate = Number(summaryAside?.dataset.dailyRate || 0);
+                const driverFee = Number(summaryAside?.dataset.driverFee || 200000);
+                const startIso = startInput ? startInput.value : '';
+
+                if (startInput && endInput && startIso) {
+                    const minEnd = nextDayIso(startIso);
+                    if (minEnd) {
+                        endInput.min = minEnd;
+                        const cmp = endInput.value ? comparePlainDates(endInput.value, startIso) : null;
+                        if (!endInput.value || (cmp !== null && cmp <= 0)) {
+                            endInput.value = minEnd;
+                        }
+                    }
+                }
+
+                const endIso = endInput ? endInput.value : '';
+                const rawDays = diffPlainDays(startIso, endIso);
+                const days = rawDays !== null && rawDays >= 1 ? rawDays : 1;
+                const timeText = formatPickupTime(timeInput ? timeInput.value : '09:00');
+                const isWithDriver = Boolean(driverSelect && driverSelect.value === 'Dengan sopir');
+                const rentalTotal = dailyRate * days;
+                const driverTotal = isWithDriver ? driverFee * days : 0;
+                const grandTotal = rentalTotal + driverTotal;
+
+                return {
+                    startIso,
+                    endIso,
+                    timeText,
+                    days,
+                    dailyRate,
+                    rentalTotal,
+                    isWithDriver,
+                    driverTotal,
+                    grandTotal,
+                };
+            }
+
+            function updateBookingSummary() {
+                const pricing = computeRentalPricing();
+                if (summaryPickupDate) summaryPickupDate.textContent = formatShortDate(pricing.startIso);
+                if (summaryPickupTime) summaryPickupTime.textContent = pricing.timeText + ' WIB';
+                if (summaryReturnDate) summaryReturnDate.textContent = formatShortDate(pricing.endIso);
+                if (summaryReturnTime) summaryReturnTime.textContent = pricing.timeText + ' WIB';
+                if (summaryRentalLabel) summaryRentalLabel.textContent = formatRupiah(pricing.dailyRate) + ' × ' + pricing.days + ' hari';
+                if (summaryRentalTotal) summaryRentalTotal.textContent = formatRupiah(pricing.rentalTotal);
+                if (summaryDriverLabel) summaryDriverLabel.textContent = pricing.isWithDriver ? 'Sopir × ' + pricing.days + ' hari' : 'Sopir';
+                if (summaryDriverTotal) summaryDriverTotal.textContent = pricing.isWithDriver ? formatRupiah(pricing.driverTotal) : 'Tidak dipilih';
+                if (summaryGrandTotal) summaryGrandTotal.textContent = formatRupiah(pricing.grandTotal);
+                return pricing;
+            }
+
+            [startInput, endInput, timeInput, driverSelect].forEach(function (control) {
+                if (!control) return;
+                control.addEventListener('input', updateBookingSummary);
+                control.addEventListener('change', updateBookingSummary);
+            });
+
             window.addEventListener('pageshow', function () {
                 if (submitBtn) {
                     submitBtn.disabled = false;
                 }
+                updateBookingSummary();
             });
 
             // GPS picker + Reverse Geocoding auto-fill
@@ -644,6 +849,13 @@
                         confGpsRow.hidden = true;
                     }
                 }
+                const pricing = updateBookingSummary();
+                if (confSchedule) {
+                    confSchedule.textContent = formatShortDate(pricing.startIso) + ' – ' + formatShortDate(pricing.endIso) + ' (' + pricing.days + ' hari, ' + pricing.timeText + ' WIB)';
+                }
+                if (confTotal) {
+                    confTotal.textContent = formatRupiah(pricing.grandTotal);
+                }
                 showStep(3, true);
             });
 
@@ -651,6 +863,8 @@
                 hideStepError();
                 showStep(2, true);
             });
+
+            updateBookingSummary();
         })();
     </script>
     @endpush

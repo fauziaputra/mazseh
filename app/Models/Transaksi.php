@@ -31,6 +31,11 @@ class Transaksi extends Model
      */
     public const CLOSED_STATUSES = ['selesai', 'dibatalkan'];
 
+    /**
+     * Alasan pembatalan otomatis saat pesanan melewati batas waktu pembayaran.
+     */
+    public const AUTO_EXPIRE_REASON = 'Pesanan dibatalkan otomatis karena melewati batas waktu pembayaran.';
+
     protected $table = 'transaksi';
 
     protected $primaryKey = 'id_transaksi';
@@ -50,6 +55,7 @@ class Transaksi extends Model
         'longitude',
         'titik_jemput',
         'waktu_pesan',
+        'batas_bayar_at',
         'waktu_selesai',
         'kode_booking',
         'waktu_ambil',
@@ -64,6 +70,7 @@ class Transaksi extends Model
             'tanggal_mulai' => 'date',
             'tanggal_selesai' => 'date',
             'waktu_pesan' => 'datetime',
+            'batas_bayar_at' => 'datetime',
             'waktu_selesai' => 'datetime',
             'total_harga' => 'decimal:2',
             'reschedule_count' => 'integer',
@@ -173,5 +180,29 @@ class Transaksi extends Model
         $pickupAt = Carbon::parse($this->tanggal_mulai->format('Y-m-d').' '.$pickupTime, $timezone);
 
         return now($timezone)->diffInHours($pickupAt, false) < 24;
+    }
+
+    /**
+     * Cek apakah pesanan sedang memiliki tenggat pembayaran aktif yang harus segera diselesaikan pelanggan.
+     */
+    public function hasActivePaymentDeadline(): bool
+    {
+        if ($this->status_pesanan !== 'menunggu_pembayaran' || $this->batas_bayar_at === null) {
+            return false;
+        }
+
+        if ($this->pembayaran?->isPaid() || $this->pembayaran?->isAwaitingVerification()) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Cek apakah pesanan sudah melewati batas waktu pembayaran dan layak dibatalkan otomatis.
+     */
+    public function isPaymentExpired(): bool
+    {
+        return $this->hasActivePaymentDeadline() && $this->batas_bayar_at->lte(now());
     }
 }

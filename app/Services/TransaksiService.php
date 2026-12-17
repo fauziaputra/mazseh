@@ -7,6 +7,7 @@ use App\Models\Pembayaran;
 use App\Models\Transaksi;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -40,6 +41,8 @@ class TransaksiService
     {
         return DB::transaction(function () use ($user, $car, $data, $kasirId): Transaksi {
             $currentCar = KatalogMobil::where('id_mobil', $car->id_mobil)->firstOrFail();
+
+            $this->expireOverdueOrdersForCar($currentCar->id_mobil);
 
             if (! $currentCar->isAvailableForDates((string) $data['start'], (string) $data['end'])) {
                 throw ValidationException::withMessages([
@@ -89,6 +92,7 @@ class TransaksiService
                 'status_pesanan' => $statusPesanan,
                 'catatan' => $data['catatan'] ?? null,
                 'waktu_pesan' => now(),
+                'batas_bayar_at' => $langsungLunas ? null : $this->nextPaymentDeadline(),
             ]);
 
             Pembayaran::create([
@@ -142,6 +146,12 @@ class TransaksiService
                 $lockedPayment->waktu_verifikasi = now();
                 $lockedPayment->catatan_kasir = $catatan;
                 $lockedPayment->save();
+
+                if ($lockedPayment->transaksi && $lockedPayment->transaksi->status_pesanan === 'menunggu_pembayaran') {
+                    $lockedPayment->transaksi->update([
+                        'batas_bayar_at' => $this->nextPaymentDeadline(),
+                    ]);
+                }
 
                 $suffix = $catatan ? ": {$catatan}" : '.';
                 $keterangan = "Menolak pembayaran transaksi {$kodeBooking}{$suffix}";
@@ -525,5 +535,122 @@ class TransaksiService
         $transaksi->refresh();
 
         return $result;
+    }
+
+    /**
+     * Batalkan otomatis satu pesanan apabila telah melewati batas waktu pembayaran dan belum menunggu verifikasi.
+     */
+    public function expireOrderIfOverdue(Transaksi $transaksi): bool
+    {
+        $expired = DB::transaction(function () use ($transaksi): bool {
+            $locked = Transaksi::with('pembayaran')
+                ->lockForUpdate()
+                ->find($transaksi->id_transaksi);
+
+            if (! $locked || ! $locked->isPaymentExpired()) {
+                return false;
+            }
+
+            $locked->update([
+                'status_pesanan' => 'dibatalkan',
+                'alasan_batal' => Transaksi::AUTO_EXPIRE_REASON,
+                'waktu_selesai' => now(),
+            ]);
+
+            $this->activityLog->log(
+                'transaksi',
+                'UPDATE',
+                "Membatalkan otomatis pesanan {$locked->kode_booking} karena melewati batas waktu pembayaran.",
+                null
+            );
+
+            return true;
+        });
+
+        if ($expired) {
+            $transaksi->refresh();
+            $transaksi->loadMissing(['mobil', 'pembayaran', 'user']);
+        }
+
+        return $expired;
+    }
+
+    /**
+     * Batalkan otomatis pesanan kedaluwarsa yang masih mengunci satu unit armada tertentu.
+     */
+    public function expireOverdueOrdersForCar(int $carId): int
+    {
+        $candidates = $this->overdueOrdersQuery()
+            ->where('id_mobil', $carId)
+            ->get();
+
+        $expired = 0;
+        foreach ($candidates as $order) {
+            if ($this->expireOrderIfOverdue($order)) {
+                $expired++;
+            }
+        }
+
+        return $expired;
+    }
+
+    /**
+     * Batalkan otomatis seluruh pesanan belum dibayar yang telah melewati batas waktu pembayaran.
+     *
+     * @return array{checked: int, expired: int}
+     */
+    public function expireOverdueOrders(bool $dryRun = false): array
+    {
+        $candidates = $this->overdueOrdersQuery()->get();
+
+        if ($dryRun) {
+            return [
+                'checked' => $candidates->count(),
+                'expired' => $candidates->count(),
+            ];
+        }
+
+        $expired = 0;
+        foreach ($candidates as $order) {
+            if ($this->expireOrderIfOverdue($order)) {
+                $expired++;
+            }
+        }
+
+        return [
+            'checked' => $candidates->count(),
+            'expired' => $expired,
+        ];
+    }
+
+    /**
+     * Hitung timestamp tenggat pembayaran baru berdasarkan konfigurasi durasi (jam).
+     */
+    private function nextPaymentDeadline(): Carbon
+    {
+        $hours = max(1, (int) config('mazseh.payment_expiry_hours', 12));
+
+        return now()->addHours($hours);
+    }
+
+    /**
+     * Bangun query transaksi yang melewati batas waktu pembayaran dan belum menunggu verifikasi kasir.
+     *
+     * @return Builder<Transaksi>
+     */
+    private function overdueOrdersQuery(): Builder
+    {
+        return Transaksi::query()
+            ->with('pembayaran')
+            ->where('status_pesanan', 'menunggu_pembayaran')
+            ->whereNotNull('batas_bayar_at')
+            ->where('batas_bayar_at', '<=', now())
+            ->whereDoesntHave('pembayaran', function (Builder $query): void {
+                $query->where('status_pembayaran', 'lunas')
+                    ->orWhere(function (Builder $awaiting): void {
+                        $awaiting->where('status_pembayaran', 'pending')
+                            ->whereNotNull('waktu_bayar');
+                    });
+            });
     }
 }

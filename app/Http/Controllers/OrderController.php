@@ -27,6 +27,17 @@ class OrderController extends Controller
     {
         $user = Auth::user();
 
+        $overdueOrders = Transaksi::with('pembayaran')
+            ->where('user_id', $user->id)
+            ->where('status_pesanan', 'menunggu_pembayaran')
+            ->whereNotNull('batas_bayar_at')
+            ->where('batas_bayar_at', '<=', now())
+            ->get();
+
+        foreach ($overdueOrders as $overdueOrder) {
+            $this->transaksiService->expireOrderIfOverdue($overdueOrder);
+        }
+
         $query = Transaksi::with(['mobil', 'pembayaran'])
             ->where('user_id', $user->id)
             ->orderBy('id_transaksi', 'desc');
@@ -53,6 +64,8 @@ class OrderController extends Controller
             ->where('id_transaksi', $id)
             ->firstOrFail();
 
+        $this->transaksiService->expireOrderIfOverdue($order);
+
         return view('customer.orders.show', compact('order'));
     }
 
@@ -67,6 +80,8 @@ class OrderController extends Controller
             ->where('id_transaksi', $id)
             ->firstOrFail();
 
+        $this->transaksiService->expireOrderIfOverdue($transaksi);
+
         return view('customer.orders.payment', compact('transaksi'));
     }
 
@@ -80,6 +95,11 @@ class OrderController extends Controller
             ->where('user_id', $user->id)
             ->where('id_transaksi', $id)
             ->firstOrFail();
+
+        if ($this->transaksiService->expireOrderIfOverdue($transaksi)) {
+            return redirect()->route('orders.show', $transaksi->id_transaksi)
+                ->with('error', 'Batas waktu pembayaran telah berakhir sehingga pesanan dibatalkan otomatis. Silakan buat pesanan baru.');
+        }
 
         if ($transaksi->status_pesanan !== 'menunggu_pembayaran') {
             return redirect()->route('orders.show', $transaksi->id_transaksi)

@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 
 Schedule::command('mazseh:purge-expired-documents')->dailyAt('02:00');
 Schedule::command('mazseh:process-inactive-users')->dailyAt('02:30');
+Schedule::command('mazseh:expire-unpaid-orders')->everyFifteenMinutes();

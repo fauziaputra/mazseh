@@ -154,6 +154,11 @@ class PaymentController extends Controller
                 'waktu_verifikasi' => now(),
                 'catatan_kasir' => $validated['catatan_kasir'],
             ])->save();
+
+            $payment->transaksi->update([
+                'batas_bayar_at' => now()->addHours(max(1, (int) config('mazseh.payment_expiry_hours', 12))),
+            ]);
+
             LogActivity::record('pembayaran', 'UPDATE', "Menolak pembayaran {$payment->transaksi->kode_booking}: {$validated['catatan_kasir']}");
 
             return '';
