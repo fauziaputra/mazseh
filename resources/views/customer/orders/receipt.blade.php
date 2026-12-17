@@ -1,4 +1,36 @@
 <x-layouts.app :title="'Kuitansi Pembayaran ' . $order->kode_booking . ' | MAZSEH'">
+    @push('styles')
+        <style>
+            .panel.receipt-sheet {
+                margin-top: 32px;
+            }
+
+            @media print {
+                @page {
+                    size: A4;
+                    margin: 0;
+
+                    @top-left { content: none; }
+                    @top-center { content: none; }
+                    @top-right { content: none; }
+                    @bottom-left { content: none; }
+                    @bottom-center { content: none; }
+                    @bottom-right { content: none; }
+                }
+
+                body {
+                    margin: 0;
+                    padding: 14mm;
+                    box-sizing: border-box;
+                }
+
+                .panel.receipt-sheet {
+                    margin: 0 auto;
+                }
+            }
+        </style>
+    @endpush
+
     @php
         $car = $order->mobil;
         $paid = $order->pembayaran?->amount_received ?? 0;
@@ -7,7 +39,7 @@
     @endphp
 
     <div class="container">
-        <div class="panel success-page" style="margin-top:32px;">
+        <div class="panel success-page receipt-sheet">
             <div class="od-row" style="justify-content:space-between; margin-bottom:16px;">
                 <a class="brand" href="{{ route('home') }}">
                     <x-brand-symbol />
@@ -62,7 +94,7 @@
                 Dokumen ini merupakan bukti transaksi sah MAZSEH. Harap tunjukkan dokumen ini saat serah-terima unit.
             </p>
 
-            <div class="button-row" style="margin-top:32px;">
+            <div class="button-row no-print" style="margin-top:32px;">
                 <a href="{{ Auth::user()?->canAccessKasirPanel() ? route('kasir.transaksi.show', $order->id_transaksi) : route('orders.show', $order->id_transaksi) }}" class="btn btn-outline">
                     <x-icon name="back" />
                     <span>Kembali ke Pesanan</span>

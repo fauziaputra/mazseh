@@ -115,7 +115,7 @@
      */
     async function swapPage(html, { animate = false, onSwap = null } = {}) {
         const page = new DOMParser().parseFromString(html, 'text/html');
-        if (page.body.dataset.layout !== layoutName || page.querySelector('style, #main script') || stylesheets(page) !== stylesheets(document)) {
+        if (page.body.dataset.layout !== layoutName || page.querySelector('style, #main script') || document.querySelector('head style') || stylesheets(page) !== stylesheets(document)) {
             return null;
         }
 
