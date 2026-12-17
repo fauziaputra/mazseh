@@ -68,6 +68,11 @@
                                     <option value="Ambil di pool MAZSEH" {{ old('metode_pengambilan') === 'Ambil di pool MAZSEH' ? 'selected' : '' }}>Ambil di pool MAZSEH ({{ $car->kota }})</option>
                                     <option value="Antar ke lokasi saya" {{ old('metode_pengambilan') === 'Antar ke lokasi saya' ? 'selected' : '' }}>Antar langsung ke lokasi saya</option>
                                 </select>
+                                <span
+                                    id="delivery-selfdrive-hint"
+                                    class="hint"
+                                    @if(! (old('metode_pengambilan') === 'Antar ke lokasi saya' && old('opsi_pengemudi', 'Lepas kunci') === 'Lepas kunci')) hidden @endif
+                                >Unit akan diantarkan tim MAZSEH ke titik lokasi Anda. Biaya antar di luar area pool (jika ada) dikonfirmasi sebelum keberangkatan.</span>
                             </div>
                             <div class="field full">
                                 <label for="titik_jemput">Alamat / Titik jemput *</label>
@@ -617,6 +622,7 @@
                     submitBtn.disabled = false;
                 }
                 updateBookingSummary();
+                syncDeliverySelfDriveHint();
             });
 
             // GPS picker + Reverse Geocoding auto-fill
@@ -628,8 +634,19 @@
             const latDisplay = document.getElementById('lat-display');
             const lngDisplay = document.getElementById('long-display');
             const gpsStatus = document.getElementById('gps-status');
+            const deliverySelfDriveHint = document.getElementById('delivery-selfdrive-hint');
             const poolAddress = pickupInput ? (pickupInput.dataset.poolAddress || 'Pool MAZSEH') : 'Pool MAZSEH';
             const reverseGeocodeUrl = btnGps ? (btnGps.dataset.reverseGeocodeUrl || '') : '';
+
+            function syncDeliverySelfDriveHint() {
+                if (!deliverySelfDriveHint || !pickupMethod || !driverSelect) {
+                    return;
+                }
+                deliverySelfDriveHint.hidden = !(
+                    pickupMethod.value === 'Antar ke lokasi saya' &&
+                    driverSelect.value === 'Lepas kunci'
+                );
+            }
 
             let addressFilledByGps = false;
             let gpsAbortController = null;
@@ -706,7 +723,12 @@
                         setGpsButton('Gunakan GPS Saya', 'pin', false);
                         setGpsStatus('Metode diubah ke Ambil di pool. Alamat kembali ke lokasi pool.', 'neutral');
                     }
+                    syncDeliverySelfDriveHint();
                 });
+            }
+
+            if (driverSelect) {
+                driverSelect.addEventListener('change', syncDeliverySelfDriveHint);
             }
 
             if (btnGps) {
@@ -740,6 +762,7 @@
                             if (pickupMethod && pickupMethod.value !== 'Antar ke lokasi saya') {
                                 pickupMethod.value = 'Antar ke lokasi saya';
                             }
+                            syncDeliverySelfDriveHint();
 
                             if (!reverseGeocodeUrl) {
                                 applyPickupAddressFromGps('Lokasi GPS (' + lat + ', ' + lng + ')');
@@ -865,6 +888,7 @@
             });
 
             updateBookingSummary();
+            syncDeliverySelfDriveHint();
         })();
     </script>
     @endpush
