@@ -11,6 +11,7 @@ use App\Notifications\DocumentVerificationStatusNotification;
 use App\Services\AccountLifecycleService;
 use App\Services\ActivityLogService;
 use App\Services\DocumentRetentionService;
+use App\Services\TransaksiService;
 use App\Services\TwoFactorService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -303,19 +304,22 @@ class UserController extends Controller
     {
         $actorId = $request->user()?->id;
         $accountSummary = $this->accountLifecycle->processInactiveCustomers($actorId);
+        $transaksiService = app(TransaksiService::class);
+        $expiredSummary = $transaksiService->expireOverdueOrders();
+        $reminderSummary = $transaksiService->sendPaymentReminders();
 
         if (class_exists(DocumentRetentionService::class)) {
             $docSummary = app(DocumentRetentionService::class)->purgeExpiredDocuments($actorId);
 
             return back()->with(
                 'success',
-                "Pembersihan otomatis selesai: {$docSummary['purged']} dokumen KTP/SIM dihapus, {$accountSummary['warned']} email peringatan H-7 terkirim, {$accountSummary['deactivated']} akun pelanggan dinonaktifkan."
+                "Pembersihan otomatis selesai: {$docSummary['purged']} dokumen KTP/SIM dihapus, {$expiredSummary['expired']} pesanan kedaluwarsa dibatalkan, {$reminderSummary['reminded']} pengingat pembayaran dikirim, {$accountSummary['warned']} email peringatan H-7 terkirim, {$accountSummary['deactivated']} akun pelanggan dinonaktifkan."
             );
         }
 
         return back()->with(
             'success',
-            "Pembersihan otomatis selesai: {$accountSummary['warned']} email peringatan H-7 terkirim, {$accountSummary['deactivated']} akun pelanggan dinonaktifkan."
+            "Pembersihan otomatis selesai: {$expiredSummary['expired']} pesanan kedaluwarsa dibatalkan, {$reminderSummary['reminded']} pengingat pembayaran dikirim, {$accountSummary['warned']} email peringatan H-7 terkirim, {$accountSummary['deactivated']} akun pelanggan dinonaktifkan."
         );
     }
 }

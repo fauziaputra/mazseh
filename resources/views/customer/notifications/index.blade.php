@@ -9,7 +9,7 @@
             <div class="page-title" style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:16px;">
                 <div>
                     <h1>Notifikasi</h1>
-                    <p>Pantau permintaan unggah ulang dokumen dan pembaruan penting akun Anda.</p>
+                    <p>Pantau pembaruan pembayaran pesanan, verifikasi dokumen, dan informasi penting akun Anda.</p>
                 </div>
                 @if($unreadCount > 0)
                     <form action="{{ route('notifications.read-all') }}" method="POST">
@@ -51,12 +51,14 @@
                             'error' => 'red',
                             default => 'blue',
                         };
-                        $levelLabel = match ($level) {
-                            'success' => 'Disetujui',
-                            'warning' => 'Perlu Tindakan',
-                            'error' => 'Ditolak',
-                            default => 'Info',
-                        };
+                        $levelLabel = filled($data['level_label'] ?? null)
+                            ? (string) $data['level_label']
+                            : match ($level) {
+                                'success' => 'Disetujui',
+                                'warning' => 'Perlu Tindakan',
+                                'error' => 'Ditolak',
+                                default => 'Info',
+                            };
                     @endphp
                     <article class="notif-card {{ $notif->unread() ? 'is-unread' : '' }}">
                         <div class="notif-card-main">

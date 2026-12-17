@@ -200,6 +200,12 @@
                             <span>Konfirmasi pembayaran Anda sedang diverifikasi kasir MAZSEH.</span>
                         </div>
                     @else
+                        @if($order->hasActivePaymentDeadline())
+                            <div class="notice warning" style="margin-bottom:12px;">
+                                <x-icon name="clock" />
+                                <span>Batas pembayaran: <strong>{{ $order->batas_bayar_at->translatedFormat('d M Y, H:i') }} WIB</strong></span>
+                            </div>
+                        @endif
                         <a href="{{ route('orders.payment', $order->id_transaksi) }}" class="btn btn-primary wfull" style="margin-bottom:12px;">{{ $isRejected ? 'Kirim Ulang Pembayaran' : 'Lanjutkan Pembayaran' }}</a>
                     @endif
                     <button type="button" class="btn btn-outline wfull" id="btn-open-cancel" style="color:var(--red);">Batalkan Pesanan</button>

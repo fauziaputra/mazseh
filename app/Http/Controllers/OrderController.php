@@ -27,6 +27,9 @@ class OrderController extends Controller
     {
         $user = Auth::user();
 
+        $this->transaksiService->expireOverdueOrdersForUser($user->id);
+        $this->transaksiService->sendPaymentRemindersForUser($user->id);
+
         $query = Transaksi::with(['mobil', 'pembayaran'])
             ->where('user_id', $user->id)
             ->orderBy('id_transaksi', 'desc');
@@ -53,6 +56,8 @@ class OrderController extends Controller
             ->where('id_transaksi', $id)
             ->firstOrFail();
 
+        $this->transaksiService->expireOrderIfOverdue($order);
+
         return view('customer.orders.show', compact('order'));
     }
 
@@ -67,6 +72,8 @@ class OrderController extends Controller
             ->where('id_transaksi', $id)
             ->firstOrFail();
 
+        $this->transaksiService->expireOrderIfOverdue($transaksi);
+
         return view('customer.orders.payment', compact('transaksi'));
     }
 
@@ -80,6 +87,11 @@ class OrderController extends Controller
             ->where('user_id', $user->id)
             ->where('id_transaksi', $id)
             ->firstOrFail();
+
+        if ($this->transaksiService->expireOrderIfOverdue($transaksi)) {
+            return redirect()->route('orders.show', $transaksi->id_transaksi)
+                ->with('error', 'Batas waktu pembayaran telah berakhir sehingga pesanan dibatalkan otomatis. Silakan buat pesanan baru.');
+        }
 
         if ($transaksi->status_pesanan !== 'menunggu_pembayaran') {
             return redirect()->route('orders.show', $transaksi->id_transaksi)
@@ -118,6 +130,8 @@ class OrderController extends Controller
         $pembayaran->waktu_verifikasi = null;
         $pembayaran->catatan_kasir = null;
         $pembayaran->save();
+
+        $this->transaksiService->markPaymentActionNotificationsAsRead($user, (int) $transaksi->id_transaksi);
 
         return redirect()->route('orders.confirmed', $transaksi->id_transaksi)
             ->with('success', 'Konfirmasi pembayaran terkirim. Kasir MAZSEH akan memverifikasinya segera.');

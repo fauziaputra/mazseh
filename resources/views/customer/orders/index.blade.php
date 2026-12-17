@@ -47,6 +47,12 @@
                             <h3>{{ $order->mobil->merk_model }}</h3>
                             <p>{{ $order->tanggal_mulai->translatedFormat('d M Y') }} &ndash; {{ $order->tanggal_selesai->translatedFormat('d M Y') }} &bull; {{ $order->duration_days }} hari</p>
                             <p><x-icon name="pin" style="--od-icon-size:14px;" /> {{ $order->titik_jemput }} &bull; {{ $order->opsi_pengemudi }}</p>
+                            @if($order->hasActivePaymentDeadline())
+                                <p class="tiny" style="color:var(--amber); margin-top:4px;">
+                                    <x-icon name="clock" style="--od-icon-size:13px;" />
+                                    Batas bayar: {{ $order->batas_bayar_at->translatedFormat('d M Y, H:i') }} WIB
+                                </p>
+                            @endif
                         </div>
                         <div class="order-actions">
                             <div class="price">{{ $order->formatted_total }}</div>
