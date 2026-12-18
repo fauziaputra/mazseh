@@ -3,6 +3,7 @@
     $quickPrompts = [
         'Saya mau pergi ke Dieng selama 2 hari, budget saya 1,6 juta, kira-kira mobil yang cocok apa ya?' => 'Trip Dieng 2 hari (1,6 jt)',
         'Rekomendasi mobil untuk perjalanan keluarga' => 'Mobil untuk keluarga',
+        'Rekomendasi wisata dan kuliner di tujuan saya' => 'Rekomendasi wisata & kuliner',
         'Apa saja syarat sewa lepas kunci?' => 'Syarat lepas kunci',
         'Hubungkan saya dengan admin via WhatsApp' => 'Bicara dengan staf',
     ];
@@ -45,7 +46,7 @@
                 <x-chat-mark pettable />
             </button>
             <h2>Halo, saya Maz Bot! Mau ke mana hari ini?</h2>
-            <p>Ceritakan rencana wisata, durasi, atau budget Anda. Saya bantu pilihkan mobil, estimasi biaya, hingga rekomendasi rute perjalanan.</p>
+            <p>Ceritakan rencana wisata, durasi, atau budget Anda. Saya bantu pilihkan mobil, estimasi biaya, hingga rekomendasi rute, wisata, dan kuliner.</p>
         </div>
 
         <div class="ai-quick-prompts" id="ai-quick-prompts">

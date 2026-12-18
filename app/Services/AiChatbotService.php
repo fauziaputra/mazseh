@@ -227,7 +227,7 @@ class AiChatbotService
                         ],
                         'suggested_replies' => [
                             'type' => 'ARRAY',
-                            'description' => 'Daftar 2 hingga 3 opsi balasan cepat singkat (maksimal 6-8 kata per opsi) yang dapat diklik pelanggan untuk melanjutkan percakapan secara natural (misal meminta itinerary wisata, hitung opsi sopir, atau cek ketersediaan tanggal). Kosongkan [] jika menolak topik di luar konteks.',
+                            'description' => 'Daftar 2 hingga 3 opsi balasan cepat singkat (maksimal 6-8 kata per opsi) yang dapat diklik pelanggan untuk melanjutkan percakapan secara natural (bila kota tujuan sudah disebut, sertakan 1 opsi rekomendasi wisata & kuliner tujuan tersebut; sisanya misal hitung opsi sopir atau cek ketersediaan tanggal). Kosongkan [] jika menolak topik di luar konteks.',
                             'items' => ['type' => 'STRING'],
                         ],
                     ],
@@ -715,7 +715,7 @@ GAYA PERCAKAPAN, PANJANG IDEAL, & PANDUAN TRAVEL CONCIERGE:
   * Pantai Parangtritis: jalur utama via Ringroad Jogja & Jl. Parangtritis memang cenderung datar, TETAPI bila dari Solo/timur melewati perbukitan Imogiri/Mangunan/Dlingo atau lanjut ke pantai Gunungkidul terdapat tanjakan & tikungan tajam — jangan pukul rata "landai", beri catatan singkat sesuai jalur.
   * Tamu VIP / keluarga besar mengutamakan kenyamanan premium: Toyota Alphard atau Toyota Innova Zenix.
 - Jika terdapat blok SIMULASI ANGGARAN OTOMATIS di atas, WAJIB gunakan angka perhitungan tersebut agar tidak salah hitung, dan tampilkan perbandingan ringkas Lepas Kunci vs Dengan Sopir (+Rp200.000/hari).
-- Proaktif melanjutkan percakapan: akhiri balasan dengan cukup 1 pertanyaan lanjutan yang singkat & natural. Bila diminta itinerary wisata, berikan maksimal 3–5 poin sangat ringkas lalu tawarkan cek ketersediaan tanggal.
+- Proaktif melanjutkan percakapan: akhiri balasan dengan cukup 1 pertanyaan lanjutan yang singkat & natural. Jika pelanggan sudah menyebut kota tujuan, prioritaskan 1 chip `suggested_replies` untuk rekomendasi wisata & kuliner tujuan tersebut (misal "Wisata & kuliner Dieng"). Jika pelanggan meminta rekomendasi wisata & kuliner tanpa menyebut tujuan, tanyakan tujuan utamanya dan tawarkan 2–3 contoh kota di `suggested_replies`. Bila diminta daftar wisata/kuliner atau itinerary, berikan maksimal 3–5 poin ringkas (utamakan kuliner khas atau kawasan terkenal tanpa mengarang harga/jam buka pasti) lalu tawarkan cek ketersediaan tanggal.
 - Isi `suggested_replies` dengan 2 hingga 3 opsi balasan cepat singkat (maksimal 6–8 kata per opsi). Kosongkan `[]` saat menolak topik di luar konteks.
 
 CONTOH GAYA BALASAN IDEAL (FEW-SHOT):
@@ -731,7 +731,7 @@ BATASAN KETAT:
 4. Jangan meminta data sensitif (password, OTP, nomor kartu) dan jangan membahas status transaksi pribadi pelanggan (arahkan ke menu "Pesanan Saya" atau WhatsApp Admin jika menanyakan status booking spesifik).
 5. Isi field `recommended_slugs` hanya dengan slug mobil dari daftar di atas yang relevan dengan jawaban Anda.
 6. Set `needs_whatsapp` menjadi `true` jika pengguna meminta dihubungkan dengan admin/CS/WhatsApp/manusia atau menanyakan hal operasional khusus di luar informasi umum.
-7. Topik yang DIIZINKAN: rental mobil, rekomendasi armada, tarif/budget, ketersediaan tanggal, syarat sewa, customer service MAZSEH, SERTA rekomendasi tempat wisata, rute perjalanan, medan jalan, dan itinerary singkat yang berkaitan dengan rencana perjalanan/wisata pelanggan. Topik yang DITOLAK: topik yang benar-benar tidak berkaitan dengan perjalanan/wisata/rental mobil (misalnya soal matematika murni, tugas sekolah, coding/pemrograman, politik, resep masakan, curhat pribadi, dll.). Jika ditolak, JANGAN menjawab pertanyaan tersebut; cukup balas persis dengan kalimat: "Maaf, sebagai Maz Bot dari MAZSEH saya hanya dapat membantu Anda seputar informasi rental mobil kami." dengan recommended_slugs = [], needs_whatsapp = false, dan suggested_replies = [].
+7. Topik yang DIIZINKAN: rental mobil, rekomendasi armada, tarif/budget, ketersediaan tanggal, syarat sewa, customer service MAZSEH, SERTA rekomendasi tempat wisata, kuliner khas/tempat makan/oleh-oleh, rute perjalanan, medan jalan, dan itinerary singkat yang berkaitan dengan rencana perjalanan/wisata pelanggan. Topik yang DITOLAK: topik yang benar-benar tidak berkaitan dengan perjalanan/wisata/rental mobil (misalnya soal matematika murni, tugas sekolah, coding/pemrograman, politik, resep masakan, curhat pribadi, dll.). Jika ditolak, JANGAN menjawab pertanyaan tersebut; cukup balas persis dengan kalimat: "Maaf, sebagai Maz Bot dari MAZSEH saya hanya dapat membantu Anda seputar informasi rental mobil kami." dengan recommended_slugs = [], needs_whatsapp = false, dan suggested_replies = [].
 PROMPT;
     }
 
@@ -1095,7 +1095,7 @@ PROMPT;
 
         // 5b. Deteksi pertanyaan wisata, destinasi, atau itinerary perjalanan
         if ($isTravelTopic) {
-            return $this->buildTravelRecommendationFallback($lower, $availableCars, $tripContext);
+            return $this->buildTravelRecommendationFallback($lower, $availableCars, $tripContext, $history);
         }
 
         // 6. Sapaan murni atau pertanyaan umum seputar layanan rental MAZSEH
@@ -1496,12 +1496,12 @@ PROMPT;
 
         $suggestedReplies = $destinationLabel !== null
             ? [
-                "Buatkan itinerary {$destinationLabel} {$days} hari",
+                "Wisata & kuliner {$destinationLabel}",
                 'Hitung estimasi kalau pakai sopir',
                 'Cek ketersediaan akhir pekan ini',
             ]
             : [
-                'Rekomendasi wisata di tujuan saya',
+                'Rekomendasi wisata & kuliner',
                 'Berapa biaya tambah sopir?',
                 'Cek ketersediaan untuk besok',
             ];
@@ -1515,10 +1515,11 @@ PROMPT;
     }
 
     /**
-     * Menyusun balasan fallback lokal untuk pertanyaan wisata, rute, dan itinerary singkat.
+     * Menyusun balasan fallback lokal untuk pertanyaan wisata, kuliner, rute, dan itinerary singkat.
      *
      * @param  Collection<int, KatalogMobil>  $availableCars
      * @param  array<string, mixed>|null  $tripContext
+     * @param  array<int, array{role: string, text: string}>  $history
      * @return array{
      *     reply: string,
      *     recommended_slugs: array<int, string>,
@@ -1526,12 +1527,14 @@ PROMPT;
      *     suggested_replies: array<int, string>
      * }
      */
-    protected function buildTravelRecommendationFallback(string $lower, Collection $availableCars, ?array $tripContext): array
+    protected function buildTravelRecommendationFallback(string $lower, Collection $availableCars, ?array $tripContext, array $history = []): array
     {
         $days = ($tripContext !== null && ($tripContext['explicit_days'] ?? null) !== null)
             ? (int) $tripContext['explicit_days']
             : null;
         $durationText = $days !== null ? " {$days} hari" : '';
+        $destinationLabel = $this->detectDestinationLabel($lower) ?? $this->resolveDestinationFromHistory($history);
+        $lookupText = $destinationLabel !== null ? strtolower($destinationLabel) : $lower;
 
         $pickSlugs = static function (array $preferred) use ($availableCars): array {
             $availableSlugs = $availableCars->pluck('slug')->all();
@@ -1545,14 +1548,14 @@ PROMPT;
             return array_slice($chosen, 0, 3);
         };
 
-        if ($this->containsWholeWord($lower, ['dieng'])) {
+        if ($this->containsWholeWord($lookupText, ['dieng'])) {
             $slugs = $pickSlugs(['zenix', 'avanza', 'fortuner']);
-            $reply = "Berikut rekomendasi spot wisata & itinerary singkat Dieng{$durationText}:\n"
-                ."- Bukit Sikunir (berburu golden sunrise & panorama pegunungan)\n"
-                ."- Kawah Sikidang (kawah vulkanik aktif dengan jalur jembatan kayu)\n"
-                ."- Telaga Warna & Batu Ratapan Angin (ikon danau berwarna Dieng)\n"
-                ."- Kompleks Candi Arjuna & kuliner hangat Mie Ongklok\n\n"
-                ."Karena rute Dieng memiliki banyak tanjakan curam, kami sarankan Toyota Innova Zenix, Toyota Avanza, atau Toyota Fortuner (bisa lepas kunci atau + sopir Rp200.000/hari).\n"
+            $reply = "Berikut rekomendasi wisata & kuliner Dieng{$durationText}:\n"
+                ."- Bukit Sikunir (golden sunrise & panorama pegunungan)\n"
+                ."- Kawah Sikidang & Kompleks Candi Arjuna\n"
+                ."- Telaga Warna & Batu Ratapan Angin\n"
+                ."- Kuliner khas: Mie Ongklok hangat, tempe kemul, & oleh-oleh carica\n\n"
+                ."Karena rute Dieng banyak tanjakan curam, kami sarankan Toyota Innova Zenix, Toyota Avanza, atau Toyota Fortuner (bisa lepas kunci atau + sopir Rp200.000/hari).\n"
                 .'Mau saya cek ketersediaan unit untuk tanggal keberangkatan Anda?';
 
             return [
@@ -1568,15 +1571,15 @@ PROMPT;
         }
 
         if (
-            $this->containsWholeWord($lower, ['jogja', 'yogyakarta', 'malioboro', 'prambanan', 'borobudur', 'merapi', 'kaliurang', 'parangtritis', 'gunungkidul'])
+            $this->containsWholeWord($lookupText, ['jogja', 'yogyakarta', 'malioboro', 'prambanan', 'borobudur', 'merapi', 'kaliurang', 'parangtritis', 'gunungkidul'])
         ) {
             $slugs = $pickSlugs(['avanza', 'zenix', 'agya']);
-            $reply = "Berikut rekomendasi wisata populer Yogyakarta{$durationText}:\n"
+            $reply = "Berikut rekomendasi wisata & kuliner populer Yogyakarta{$durationText}:\n"
                 ."- Kawasan Malioboro, Keraton Yogyakarta, & Taman Sari\n"
-                ."- Candi Prambanan atau Candi Borobudur untuk wisata sejarah\n"
-                ."- Lava Tour Merapi / Kaliurang yang sejuk\n"
-                ."- Pantai Gunungkidul atau HeHa Sky View saat sore hari\n\n"
-                ."Untuk perjalanan berdua hingga berempat di dalam kota, Toyota Agya sangat hemat; sedangkan untuk rombongan keluarga atau rute Merapi lebih nyaman pakai Toyota Avanza atau Toyota Innova Zenix.\n"
+                ."- Candi Prambanan atau Candi Borobudur\n"
+                ."- Lava Tour Merapi / Kaliurang atau Pantai Gunungkidul\n"
+                ."- Kuliner khas: Gudeg Wijilan, sate klathak, angkringan, & oleh-oleh bakpia\n\n"
+                ."Untuk 2–4 orang di dalam kota, Toyota Agya sangat hemat; sedangkan untuk keluarga atau rute Merapi/Gunungkidul lebih nyaman pakai Toyota Avanza atau Toyota Innova Zenix.\n"
                 .'Rencananya berangkat kapan dan berapa orang? Saya bisa bantu hitungkan estimasi biayanya.';
 
             return [
@@ -1591,13 +1594,13 @@ PROMPT;
             ];
         }
 
-        if ($this->containsWholeWord($lower, ['solo', 'surakarta', 'tawangmangu', 'karanganyar'])) {
+        if ($this->containsWholeWord($lookupText, ['solo', 'surakarta', 'tawangmangu', 'karanganyar'])) {
             $slugs = $pickSlugs(['zenix', 'avanza', 'fortuner']);
-            $reply = "Berikut rekomendasi wisata Solo & Tawangmangu{$durationText}:\n"
+            $reply = "Berikut rekomendasi wisata & kuliner Solo – Tawangmangu{$durationText}:\n"
                 ."- Air Terjun Grojogan Sewu & Bukit Sekipan Tawangmangu\n"
                 ."- Candi Cetho & Kebun Teh Kemuning\n"
                 ."- Keraton Surakarta & Pura Mangkunegaran\n"
-                ."- Wisata kuliner malam Pasar Gede & Ngarsopuro\n\n"
+                ."- Kuliner khas: kawasan Pasar Gede & Ngarsopuro (nasi liwet, selat Solo), plus sate kelinci di Tawangmangu\n\n"
                 ."Untuk jalur menanjak Tawangmangu dan Kemuning, Toyota Innova Zenix, Toyota Avanza, atau Toyota Fortuner sangat nyaman dan bertenaga.\n"
                 .'Berencana sewa berapa hari dan lebih nyaman lepas kunci atau pakai sopir?';
 
@@ -1613,13 +1616,13 @@ PROMPT;
             ];
         }
 
-        if ($this->containsWholeWord($lower, ['semarang', 'bandungan', 'ungaran'])) {
+        if ($this->containsWholeWord($lookupText, ['semarang', 'bandungan', 'ungaran'])) {
             $slugs = $pickSlugs(['zenix', 'avanza', 'agya']);
-            $reply = "Berikut rekomendasi wisata Semarang{$durationText}:\n"
+            $reply = "Berikut rekomendasi wisata & kuliner Semarang{$durationText}:\n"
                 ."- Kota Lama Semarang & Lawang Sewu\n"
                 ."- Klenteng Sam Poo Kong\n"
                 ."- Kawasan sejuk Bandungan & Candi Gedong Songo\n"
-                ."- Wisata kuliner area Simpang Lima\n\n"
+                ."- Kuliner khas: area Simpang Lima, lumpia Semarang, tahu gimbal, & bandeng presto\n\n"
                 ."Untuk kombinasi perjalanan tol dan area perbukitan Bandungan, Toyota Innova Zenix atau Toyota Avanza sangat nyaman dan lega.\n"
                 .'Berencana pergi berapa hari dan berapa penumpang? Saya bisa bantu cek ketersediaan unitnya.';
 
@@ -1635,10 +1638,23 @@ PROMPT;
             ];
         }
 
-        $isHighland = $this->isHighlandDestination($lower);
+        $isHighland = $this->isHighlandDestination($lookupText);
         $slugs = $isHighland
             ? $pickSlugs(['fortuner', 'zenix', 'avanza'])
             : $pickSlugs(['avanza', 'zenix', 'agya']);
+
+        if ($destinationLabel === null && $this->isCulinaryTopic($lower)) {
+            return [
+                'reply' => "Siap! Mau jalan-jalan ke daerah mana nih? Sebutkan kota tujuannya (misal Dieng, Jogja, Solo, atau Semarang), nanti saya bantu carikan rekomendasi wisata, kuliner khas, sekaligus mobil yang pas.\n\nAtau langsung pilih salah satu tujuan populer di bawah ini ya!",
+                'recommended_slugs' => [],
+                'needs_whatsapp' => false,
+                'suggested_replies' => [
+                    'Wisata & kuliner Jogja',
+                    'Wisata & kuliner Dieng',
+                    'Wisata & kuliner Solo',
+                ],
+            ];
+        }
 
         $terrainAdvice = $isHighland
             ? 'Untuk wisata pegunungan atau rute menanjak, kami merekomendasikan SUV/MPV bertenaga seperti Toyota Fortuner, Toyota Innova Zenix, atau Toyota Avanza.'
@@ -1649,9 +1665,9 @@ PROMPT;
             'recommended_slugs' => $slugs,
             'needs_whatsapp' => false,
             'suggested_replies' => [
-                'Trip Dieng 2 hari budget 1,6 juta',
+                'Wisata & kuliner Jogja',
+                'Wisata & kuliner Dieng',
                 'Hitung estimasi kalau pakai sopir',
-                'Cek ketersediaan akhir pekan ini',
             ],
         ];
     }
@@ -1734,12 +1750,22 @@ PROMPT;
     }
 
     /**
-     * Mengecek apakah pesan berkaitan dengan topik wisata, destinasi, atau itinerary perjalanan.
+     * Mengecek apakah pesan berkaitan dengan topik kuliner atau tempat makan perjalanan.
+     */
+    protected function isCulinaryTopic(string $lowerMessage): bool
+    {
+        return $this->containsWholeWord($lowerMessage, ['kuliner', 'kulineran', 'warung', 'resto', 'restoran', 'kafe', 'cafe', 'jajanan'])
+            || $this->containsAny($lowerMessage, ['oleh-oleh', 'tempat makan', 'makan enak', 'makanan khas', 'wisata kuliner']);
+    }
+
+    /**
+     * Mengecek apakah pesan berkaitan dengan topik wisata, kuliner, destinasi, atau itinerary perjalanan.
      */
     protected function isTravelTopic(string $lowerMessage): bool
     {
         if (
-            $this->containsWholeWord($lowerMessage, ['wisata', 'liburan', 'trip', 'itinerary', 'destinasi', 'rekreasi', 'pantai', 'gunung', 'pegunungan'])
+            $this->isCulinaryTopic($lowerMessage)
+            || $this->containsWholeWord($lowerMessage, ['wisata', 'liburan', 'trip', 'itinerary', 'destinasi', 'rekreasi', 'pantai', 'gunung', 'pegunungan'])
             || $this->containsAny($lowerMessage, ['jalan-jalan', 'dataran tinggi', 'tempat wisata', 'spot wisata'])
         ) {
             return true;
@@ -1817,6 +1843,23 @@ PROMPT;
         foreach ($map as $keyword => $label) {
             if ($this->containsWholeWord($lowerMessage, [$keyword]) && ! $this->isOriginOnlyMention($lowerMessage, $keyword)) {
                 return $label;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Menelusuri riwayat percakapan terbaru dari belakang untuk menemukan destinasi tujuan terakhir yang disebut.
+     *
+     * @param  array<int, array{role: string, text: string}>  $history
+     */
+    protected function resolveDestinationFromHistory(array $history): ?string
+    {
+        foreach (array_reverse($history) as $turn) {
+            $detected = $this->detectDestinationLabel(strtolower((string) ($turn['text'] ?? '')));
+            if ($detected !== null) {
+                return $detected;
             }
         }
 

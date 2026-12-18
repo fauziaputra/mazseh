@@ -1645,4 +1645,84 @@ class AiChatbotTest extends TestCase
         $this->assertSame(8, $service->exposedResolveAttemptTimeout(9.0, 1));
         $this->assertSame(5, $service->exposedResolveAttemptTimeout(5.4, 1));
     }
+
+    /**
+     * Memastikan quick prompt rekomendasi wisata & kuliner dan follow-up kuliner berbasis riwayat ditangani fallback lokal.
+     */
+    public function test_fallback_lokal_menangani_quick_prompt_wisata_dan_kuliner_serta_riwayat_tujuan(): void
+    {
+        config(['services.gemini.api_key' => '']);
+
+        $initial = $this->postJson('/ai-chat', [
+            'message' => 'Rekomendasi wisata dan kuliner di tujuan saya',
+        ]);
+
+        $initial->assertStatus(200);
+        $this->assertStringNotContainsString(
+            'hanya dapat membantu Anda seputar informasi rental mobil kami',
+            (string) $initial->json('reply')
+        );
+        $this->assertContains('Wisata & kuliner Jogja', $initial->json('suggested_replies'));
+
+        $jogja = $this->postJson('/ai-chat', [
+            'message' => 'Wisata & kuliner Jogja',
+        ]);
+
+        $jogja->assertStatus(200);
+        $this->assertStringContainsString('Gudeg', (string) $jogja->json('reply'));
+
+        $followUpCulinary = $this->postJson('/ai-chat', [
+            'message' => 'kuliner khas di sana apa ya?',
+            'history' => [
+                ['role' => 'user', 'text' => 'Saya mau pergi ke Dieng 2 hari'],
+                ['role' => 'model', 'text' => 'Untuk ke Dieng 2 hari, Toyota Innova Zenix atau Avanza sangat pas.'],
+            ],
+        ]);
+
+        $followUpCulinary->assertStatus(200);
+        $this->assertStringContainsString('Dieng', (string) $followUpCulinary->json('reply'));
+        $this->assertStringContainsString('Mie Ongklok', (string) $followUpCulinary->json('reply'));
+    }
+
+    /**
+     * Memastikan system instruction Gemini mengizinkan kuliner dan mendorong chip wisata & kuliner saat tujuan disebut.
+     */
+    public function test_gemini_system_instruction_mengizinkan_kuliner_dan_chip_wisata_tujuan(): void
+    {
+        config([
+            'services.gemini.api_key' => 'fake-gemini-key',
+            'services.gemini.fallback_models' => [],
+        ]);
+
+        Http::fake([
+            'https://generativelanguage.googleapis.com/v1beta/interactions' => Http::response([
+                'id' => 'int_kuliner_1',
+                'steps' => [
+                    [
+                        'type' => 'model_output',
+                        'content' => [
+                            [
+                                'type' => 'text',
+                                'text' => json_encode([
+                                    'reply' => 'Untuk ke Dieng, Avanza atau Zenix sangat cocok. Mau sekalian cek wisata dan kulinernya?',
+                                    'recommended_slugs' => ['avanza'],
+                                    'needs_whatsapp' => false,
+                                    'suggested_replies' => ['Wisata & kuliner Dieng', 'Cek ketersediaan besok'],
+                                ], JSON_THROW_ON_ERROR),
+                            ],
+                        ],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $this->postJson('/ai-chat', [
+            'message' => 'Rekomendasi wisata dan kuliner di tujuan saya',
+        ])->assertStatus(200);
+
+        $recorded = Http::recorded();
+        $systemInstruction = (string) ($recorded[0][0]->data()['system_instruction'] ?? '');
+        $this->assertStringContainsString('kuliner khas', $systemInstruction);
+        $this->assertStringContainsString('Wisata & kuliner', $systemInstruction);
+    }
 }
