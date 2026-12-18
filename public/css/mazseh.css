@@ -715,6 +715,14 @@ small {
   display: none;
 }
 
+.header-logout {
+  display: inline;
+}
+
+.nav-logout {
+  display: none;
+}
+
 .avatar {
   display: inline-flex;
   align-items: center;
@@ -3041,6 +3049,39 @@ dialog::backdrop {
     gap: 8px;
   }
 
+  /* Keluar pindah ke menu: header cukup notifikasi, akun, dan menu */
+  .header-logout {
+    display: none;
+  }
+
+  .public-nav .nav-logout {
+    display: block;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+
+  .nav-logout .nav-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--red);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .nav-logout .nav-link:hover {
+    background: var(--red-soft);
+  }
+
+  .nav-logout .od-icon {
+    --od-icon-size: 18px;
+  }
+
   .header-actions .register-button {
     display: none;
   }
@@ -3064,24 +3105,58 @@ dialog::backdrop {
     border-radius: 16px;
   }
 
+  /* Semua slide setinggi slide tertinggi: teks menempel di atas, mobil + tombol menempel di bawah,
+     jadi posisi gambar dan tombol tidak bergeser saat carousel berganti slide */
+  .hero-slide {
+    display: flex;
+  }
+
+  .hero-slide>.hero {
+    flex: 1;
+    grid-template-rows: auto auto auto 1fr auto;
+    align-items: start;
+  }
+
+  .hero-slide .hero-visual {
+    align-self: end;
+  }
+
   .hero-carousel-bar {
     padding: 12px 24px 16px;
     gap: 10px;
   }
 
+  /* Teks hero dibuka jadi item grid agar tombol CTA bisa turun ke bawah gambar mobil */
   .hero-copy {
-    padding: 32px 28px 0;
+    display: contents;
+  }
+
+  .hero .hero-copy>* {
+    margin-inline: 28px;
+  }
+
+  .hero .hero-copy>:is(h1, .hero-heading) {
+    margin-top: 24px;
   }
 
   .hero h1,
   .hero .hero-heading {
-    font-size: 38px;
+    font-size: 32px;
     max-width: 400px;
   }
 
-  .hero-copy>p {
+  .hero .hero-copy>p {
     max-width: 400px;
-    margin: 16px 0 20px;
+    margin: 12px 28px;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  .hero .hero-copy>.btn {
+    order: 1;
+    justify-self: stretch;
+    justify-content: center;
+    margin: 0 28px 24px;
   }
 
   .hero-footnote {
@@ -3089,7 +3164,7 @@ dialog::backdrop {
   }
 
   .hero-visual {
-    padding: 0 20px 24px;
+    padding: 0 20px 16px;
   }
 
   .hero-word {
@@ -3097,7 +3172,7 @@ dialog::backdrop {
   }
 
   .hero-visual img {
-    max-width: 380px;
+    max-width: 260px;
     margin: auto;
   }
 
@@ -3545,7 +3620,7 @@ dialog::backdrop {
 @media(max-width:400px) {
   .hero h1,
   .hero .hero-heading {
-    font-size: 34px;
+    font-size: 28px;
   }
 
   .hero-carousel-bar {
@@ -6739,10 +6814,6 @@ input:is([type=date],[type=time],[type=datetime-local],[type=month]):hover::-web
   grid-template-columns: minmax(160px,.8fr) minmax(0,2fr) auto;
 }
 
-.home-date-shortcut.btn {
-  display: none;
-}
-
 .vehicle-detail #detail-schedule-form .form-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 152px), 1fr));
 }
@@ -6761,11 +6832,6 @@ body:has(.catalog-page, .vehicle-detail) .ai-say {
 }
 
 @media (max-width: 767px) {
-  .home-date-shortcut.btn {
-    display: inline-flex;
-    margin-bottom: 12px;
-  }
-
   #cari-jadwal {
     scroll-margin-top: 16px;
   }
