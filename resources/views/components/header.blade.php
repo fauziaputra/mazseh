@@ -22,6 +22,15 @@
                 @else
                     <a href="{{ route('orders.index') }}" class="nav-link {{ request()->routeIs('orders.*') ? 'active' : '' }}">Pesanan Saya</a>
                 @endif
+
+                {{-- Di HP tombol keluar pindah ke menu agar header tidak melebihi layar --}}
+                <form action="{{ route('logout') }}" method="POST" class="nav-logout">
+                    @csrf
+                    <button type="submit" class="nav-link">
+                        <x-icon name="logout" />
+                        <span>Keluar</span>
+                    </button>
+                </form>
             @endauth
         </nav>
 
@@ -86,7 +95,7 @@
                         <span class="notif-dot" aria-hidden="true"></span>
                     @endif
                 </a>
-                <form action="{{ route('logout') }}" method="POST" style="display:inline;">
+                <form action="{{ route('logout') }}" method="POST" class="header-logout">
                     @csrf
                     <button type="submit" class="icon-btn" aria-label="Keluar akun" title="Keluar">
                         <x-icon name="logout" />

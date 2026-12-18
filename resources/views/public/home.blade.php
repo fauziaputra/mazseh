@@ -1,6 +1,5 @@
 <x-layouts.app title="MAZSEH | Sewa Mobil untuk Setiap Perjalanan">
     <div class="container hero-wrap">
-        <a class="btn btn-primary home-date-shortcut" href="#cari-jadwal">Pilih Tanggal Sewa</a>
         @php($hasMultipleSlides = count($heroSlides) > 1)
         <section
             class="hero-carousel"
@@ -30,7 +29,6 @@
                     >
                         <div class="hero">
                             <div class="hero-copy">
-                                <div class="eyebrow">{{ $slide['eyebrow'] }}</div>
                                 @if($slide['is_primary_heading'])
                                     <h1>{!! $slide['title'] !!}</h1>
                                 @else
