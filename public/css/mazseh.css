@@ -598,7 +598,8 @@ small {
     text-decoration: underline;
   }
 
-  .nav-link:hover {
+  .nav-link:hover,
+  .footer-links a:hover {
     color: var(--blue);
   }
 
