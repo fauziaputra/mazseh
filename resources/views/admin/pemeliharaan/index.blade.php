@@ -62,11 +62,11 @@
                     <tbody>
                         @forelse($pemeliharaanList as $item)
                             <tr>
-                                <th scope="row">
+                                <th scope="row" class="table-cell-wrap">
                                     <strong>{{ $item->mobil->merk_model ?? '-' }}</strong>
                                     <small>{{ $item->mobil->plat_nomor ?? '-' }} &bull; {{ $item->jenis_perawatan }}</small>
                                     @if($item->keterangan_bengkel)
-                                        <small>{{ $item->keterangan_bengkel }}</small>
+                                        <small class="table-cell-note">{{ $item->keterangan_bengkel }}</small>
                                     @endif
                                 </th>
                                 <td class="od-nowrap">
