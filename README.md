@@ -1,6 +1,6 @@
 # MAZSEH
 
-**MAZSEH** (*Manajemen Armada, Zona Sewa, & E-Rental Handal*) adalah platform penyewaan mobil berbasis **Laravel 13** yang dibangun 100% dari nol untuk menjawab tantangan operasional harian UMKM rental mobil—mulai dari konsultasi armada berbasis AI, pemesanan mandiri pelanggan, keamanan dokumen identitas terenkripsi, operasional kasir anti-bentrok, hingga kontrol bengkel dan laporan laba bersih bagi pemilik usaha.
+**MAZSEH** (*Manajemen Armada, Zona Sewa, & E-Rental Handal*) adalah platform penyewaan mobil berbasis **Laravel 13** yang dibangun 100% dari nol untuk menjawab tantangan operasional harian UMKM rental mobil mulai dari konsultasi armada berbasis AI, pemesanan mandiri pelanggan, keamanan dokumen identitas terenkripsi, operasional kasir anti-bentrok, hingga kontrol bengkel dan laporan laba bersih bagi pemilik usaha.
 
 ---
 
@@ -15,11 +15,11 @@
 
 ## 5 Inovasi Pembeda MAZSEH vs Web Rental Biasa
 
-### 1. Maz Bot — *AI Travel Concierge* Kontekstual
-- **Memahami kebutuhan perjalanan nyata:** Bukan bot FAQ kaku—Maz Bot menganalisis kombinasi **budget + durasi + jumlah penumpang + medan jalan** (mis. rute perkotaan datar vs tanjakan seperti Dieng, Bromo, atau Tawangmangu).
+### 1. Maz Bot *AI Travel Concierge* Kontekstual
+- **Memahami kebutuhan perjalanan nyata:** Bukan bot FAQ kaku Maz Bot menganalisis kombinasi **budget + durasi + jumlah penumpang + medan jalan** (mis. rute perkotaan datar vs tanjakan seperti Dieng, Bromo, atau Tawangmangu).
 - **Cek ketersediaan *real-time*:** Terhubung langsung ke database melalui ***function calling*** untuk mengecek bentrok jadwal unit secara akurat sebelum merekomendasikan armada.
 - **Tahan gangguan (*resilient*):** Dilengkapi **multi-model fallback + *cooldown router*** (`GeminiModelRouter`) serta **mesin fallback lokal berbasis database** sehingga asisten tetap berfungsi meski API Gemini sedang limit, error, atau tanpa API key.
-- **Privasi AI terjaga:** AI hanya membaca data katalog armada dan rentang tanggal ketersediaan—**tidak pernah mengirim data pribadi maupun KTP/SIM pelanggan ke layanan AI**.
+- **Privasi AI terjaga:** AI hanya membaca data katalog armada dan rentang tanggal ketersediaan **tidak pernah mengirim data pribadi maupun KTP/SIM pelanggan ke layanan AI**.
 
 ### 2. Keamanan & Privasi KTP/SIM Berlapis
 - **Pipeline privasi otomatis:** Foto KTP/SIM yang diunggah otomatis dikompresi, dibersihkan metadata **EXIF**-nya, dikonversi ke **WebP**, lalu **dienkripsi AES-256** di disk privat (`storage/app/private`) sehingga tidak pernah dapat diakses melalui URL publik.
@@ -75,10 +75,10 @@ Khusus peran `admin`:
 - **Frontend:** Blade Templates, CSS kustom (`public/css/mazseh.css`), font lokal Inter, vanilla JavaScript (*hover prefetch* & *View Transitions API*).
 - **Service Layer (`app/Services/`):** Logika inti terpisah rapi ke `AiChatbotService`, `GeminiModelRouter`, `DocumentSecurityService`, `DocumentRetentionService`, `TwoFactorService`, `AccountLifecycleService`, `TransaksiService`, `RentalDateRangeService`, `ReverseGeocodingService`, `PemeliharaanService`, `LaporanService`, `ImageOptimizationService`, `CarImageService`, `PaymentProofService`, dan `ActivityLogService`.
 - **Otomasi Scheduler & CLI Artisan (`routes/console.php`):**
-  - `mazseh:expire-unpaid-orders` — berjalan setiap **15 menit** (auto-expire 12 jam & pengingat bayar H-2 jam).
-  - `mazseh:purge-expired-documents` — berjalan harian pukul **02:00** (*auto-purge* file fisik KTP/SIM > 7 hari, mendukung `--dry-run`).
-  - `mazseh:process-inactive-users` — berjalan harian pukul **02:30** (peringatan H-7 & nonaktifkan akun tidak aktif 30 hari).
-  - `mazseh:reset-2fa {email}` — perintah darurat CLI untuk mereset TOTP staf dan mencabut seluruh sesi aktifnya.
+  - `mazseh:expire-unpaid-orders`   berjalan setiap **15 menit** (auto-expire 12 jam & pengingat bayar H-2 jam).
+  - `mazseh:purge-expired-documents`   berjalan harian pukul **02:00** (*auto-purge* file fisik KTP/SIM > 7 hari, mendukung `--dry-run`).
+  - `mazseh:process-inactive-users`   berjalan harian pukul **02:30** (peringatan H-7 & nonaktifkan akun tidak aktif 30 hari).
+  - `mazseh:reset-2fa {email}`   perintah darurat CLI untuk mereset TOTP staf dan mencabut seluruh sesi aktifnya.
 - **Keamanan Tambahan:** RBAC middleware (`role`, `customer`), rate limiting berlapis (login, registrasi, lupa sandi, verifikasi 2FA, AI chat, reverse geocode, form kontak), mitigasi *timing attack* autentikasi, sanitasi *CSV formula injection*, serta OWASP security headers (`SecurityHeaders`).
 
 ---
