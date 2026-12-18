@@ -44,6 +44,19 @@
 
 ---
 
+## Akun & Data Demo
+
+Menjalankan `php artisan db:seed` mengisi 4 kategori kendaraan, 6 unit armada awal, contoh transaksi lintas status (menunggu bayar, dikonfirmasi, batal menunggu refund), catatan pemeliharaan bengkel, sesi chat AI, audit log, serta akun berikut:
+
+| Peran | Email | Kata Sandi | Area Utama |
+| --- | --- | --- | --- |
+| Admin | `admin@mazseh.demo` | `mazseh123` | `/admin`, `/kasir`, `/pengaturan` |
+| Kasir | `kasir@mazseh.demo` | `mazseh123` | `/kasir`, `/pengaturan` |
+| Pelanggan | `pelanggan@mazseh.demo` | `mazseh123` | `/`, `/orders`, `/notifikasi` *(KTP/SIM disetujui)* |
+| Pelanggan | `budi@gmail.com` | `mazseh123` | `/`, `/orders` *(KTP/SIM menunggu validasi)* |
+
+---
+
 ## Ringkasan Fitur per Peran
 
 ### Publik & Pelanggan
@@ -152,19 +165,6 @@ Variabel khusus aplikasi pada `.env.example`:
 | `PAYMENT_EXPIRY_HOURS` | Batas waktu (jam) pembayaran sebelum pesanan otomatis kedaluwarsa | `12` |
 | `PAYMENT_REMINDER_HOURS` | Jeda waktu (jam) sebelum batas bayar untuk mengirim pengingat | `2` |
 | `SESSION_SECURE_COOKIE` | Atur ke `true` saat aplikasi berjalan di HTTPS (produksi) | `false` |
-
----
-
-## Akun & Data Demo
-
-Menjalankan `php artisan db:seed` mengisi 4 kategori kendaraan, 6 unit armada awal, contoh transaksi lintas status (menunggu bayar, dikonfirmasi, batal menunggu refund), catatan pemeliharaan bengkel, sesi chat AI, audit log, serta akun berikut:
-
-| Peran | Email | Kata Sandi | Area Utama |
-| --- | --- | --- | --- |
-| Admin | `admin@mazseh.demo` | `mazseh123` | `/admin`, `/kasir`, `/pengaturan` |
-| Kasir | `kasir@mazseh.demo` | `mazseh123` | `/kasir`, `/pengaturan` |
-| Pelanggan | `pelanggan@mazseh.demo` | `mazseh123` | `/`, `/orders`, `/notifikasi` *(KTP/SIM disetujui)* |
-| Pelanggan | `budi@gmail.com` | `mazseh123` | `/`, `/orders` *(KTP/SIM menunggu validasi)* |
 
 ---
 
