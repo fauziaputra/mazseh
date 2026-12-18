@@ -13,6 +13,7 @@ use App\Services\ActivityLogService;
 use App\Services\DocumentSecurityService;
 use App\Services\TransaksiService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,10 @@ use Throwable;
 
 class TransaksiController extends Controller
 {
+    public const MIN_CUSTOMER_SEARCH_LENGTH = 2;
+
+    public const MAX_CUSTOMER_SEARCH_RESULTS = 12;
+
     public function __construct(
         public TransaksiService $transaksiService,
         public ActivityLogService $activityLog,
@@ -65,19 +70,63 @@ class TransaksiController extends Controller
     /**
      * Tampilkan formulir pembuatan transaksi walk-in di loket kasir.
      */
-    public function create(): View
+    public function create(Request $request): View
     {
         $cars = KatalogMobil::with('kategori')
             ->where('status_ketersediaan', 'tersedia')
             ->orderBy('merk_model')
             ->get();
 
-        $customers = User::with('dokumenPelanggan')
-            ->where('role', 'pelanggan')
+        $selectedCustomer = null;
+        $oldUserId = $request->old('user_id');
+
+        if (is_numeric($oldUserId)) {
+            $customer = $this->activeCustomersQuery()->find((int) $oldUserId);
+
+            if ($customer !== null) {
+                $selectedCustomer = $this->formatCustomerOption($customer);
+            }
+        }
+
+        return view('kasir.transaksi.create', compact('cars', 'selectedCustomer'));
+    }
+
+    /**
+     * Cari pelanggan aktif secara ringan (JSON) untuk autocomplete transaksi walk-in.
+     */
+    public function searchCustomers(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $search = trim((string) ($validated['q'] ?? ''));
+
+        if (mb_strlen($search) < self::MIN_CUSTOMER_SEARCH_LENGTH) {
+            return response()->json([
+                'data' => [],
+                'min_length' => self::MIN_CUSTOMER_SEARCH_LENGTH,
+            ]);
+        }
+
+        $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search);
+        $pattern = "%{$escaped}%";
+
+        $customers = $this->activeCustomersQuery()
+            ->where(function (Builder $inner) use ($pattern): void {
+                $inner->whereRaw("name LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("email LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("phone LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("sim_number LIKE ? ESCAPE '!'", [$pattern]);
+            })
             ->orderBy('name')
+            ->limit(self::MAX_CUSTOMER_SEARCH_RESULTS)
             ->get();
 
-        return view('kasir.transaksi.create', compact('cars', 'customers'));
+        return response()->json([
+            'data' => $customers->map(fn (User $customer): array => $this->formatCustomerOption($customer))->all(),
+            'min_length' => self::MIN_CUSTOMER_SEARCH_LENGTH,
+        ]);
     }
 
     /**
@@ -317,5 +366,57 @@ class TransaksiController extends Controller
         $order = Transaksi::with(['mobil', 'pembayaran.kasir', 'user'])->findOrFail($id);
 
         return view('customer.orders.receipt', compact('order'));
+    }
+
+    /**
+     * Query dasar akun pelanggan aktif dengan kolom minimal untuk pencarian walk-in.
+     *
+     * @return Builder<User>
+     */
+    private function activeCustomersQuery(): Builder
+    {
+        return User::query()
+            ->select(['id', 'name', 'email', 'phone', 'sim_number'])
+            ->with('dokumenPelanggan:id_dokumen,user_id,status_verifikasi')
+            ->where('role', 'pelanggan')
+            ->whereNull('deactivated_at');
+    }
+
+    /**
+     * Format ringkasan pelanggan untuk respons autocomplete dan pemulihan input lama.
+     *
+     * @return array{
+     *     id: int,
+     *     name: string,
+     *     email: string,
+     *     phone: ?string,
+     *     sim_number: ?string,
+     *     doc_status: string,
+     *     doc_label: string,
+     *     doc_badge_class: string
+     * }
+     */
+    private function formatCustomerOption(User $customer): array
+    {
+        $doc = $customer->dokumenPelanggan;
+        $status = (string) ($doc?->status_verifikasi ?? 'belum_upload');
+
+        $badgeClass = match ($status) {
+            'disetujui' => 'green',
+            'menunggu_validasi' => 'amber',
+            'ditolak' => 'red',
+            default => '',
+        };
+
+        return [
+            'id' => (int) $customer->id,
+            'name' => (string) $customer->name,
+            'email' => (string) $customer->email,
+            'phone' => $customer->phone,
+            'sim_number' => $customer->sim_number,
+            'doc_status' => $status,
+            'doc_label' => (string) ($doc?->status_label ?? 'Belum Upload'),
+            'doc_badge_class' => $badgeClass,
+        ];
     }
 }

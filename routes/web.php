@@ -232,6 +232,9 @@ Route::middleware(['auth', 'role:kasir,admin'])
         Route::post('/pembayaran/{id}/tolak', [KasirPaymentController::class, 'reject'])->whereNumber('id')->name('payments.reject');
 
         // 3. Manajemen Transaksi, Walk-in, Serah-Terima, & Pengembalian
+        Route::get('/pelanggan/cari', [KasirTransaksiController::class, 'searchCustomers'])
+            ->middleware('throttle:kasir-customer-search')
+            ->name('pelanggan.search');
         Route::get('/transaksi', [KasirTransaksiController::class, 'index'])->name('transaksi.index');
         Route::get('/transaksi/create', [KasirTransaksiController::class, 'create'])->name('transaksi.create');
         Route::post('/transaksi', [KasirTransaksiController::class, 'store'])->name('transaksi.store');

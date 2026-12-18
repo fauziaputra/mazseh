@@ -7309,3 +7309,147 @@ body:has(.catalog-page, .vehicle-detail) .ai-say {
   border-color: var(--red);
   background: var(--red-soft);
 }
+
+/* ============================================================
+   COMBOBOX PENCARIAN PELANGGAN WALK-IN (PANEL KASIR)
+   ============================================================ */
+.customer-combobox {
+  position: relative;
+}
+
+.customer-combobox-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.customer-combobox-icon {
+  position: absolute;
+  inset-inline-start: 12px;
+  color: var(--sub);
+  pointer-events: none;
+  --od-icon-size: 16px;
+}
+
+.customer-combobox-input-wrap input {
+  padding-inline-start: 38px;
+}
+
+.customer-combobox-list {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: calc(100% + 6px);
+  z-index: 20;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  max-block-size: 280px;
+  overflow-y: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 18px 40px rgba(15, 23, 42, .14);
+}
+
+.customer-combobox-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-block-size: 44px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background var(--motion) var(--ease);
+}
+
+.customer-combobox-option:hover,
+.customer-combobox-option[aria-selected="true"] {
+  background: var(--blue-soft);
+}
+
+.customer-combobox-option[aria-selected="true"] {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+
+.customer-combobox-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.customer-combobox-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.customer-combobox-meta {
+  font-size: 12px;
+  color: var(--sub);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.customer-combobox-empty {
+  padding: 12px;
+  font-size: 13px;
+  color: var(--sub);
+  text-align: center;
+}
+
+.customer-selected-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-block-size: 46px;
+  padding: 10px 12px;
+  border: 1px solid var(--blue);
+  border-radius: var(--input-radius);
+  background: var(--blue-soft);
+}
+
+.customer-selected-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.customer-selected-info strong {
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.customer-selected-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.customer-clear-btn {
+  min-block-size: 32px;
+  min-inline-size: 56px;
+}
+
+.customer-clear-btn:focus-visible,
+.customer-combobox-input-wrap input:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .customer-combobox-option,
+  .customer-clear-btn {
+    min-block-size: 48px;
+  }
+}

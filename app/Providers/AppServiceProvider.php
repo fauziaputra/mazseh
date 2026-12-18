@@ -81,6 +81,13 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(20)->by($key);
         });
 
+        // Batasi pencarian pelanggan walk-in kasir maksimal 60 kali per menit per pengguna/IP
+        RateLimiter::for('kasir-customer-search', function (Request $request): Limit {
+            $key = $request->user()?->id ? 'user:'.$request->user()->id : 'ip:'.$request->ip();
+
+            return Limit::perMinute(60)->by($key);
+        });
+
         // Batasi pengiriman form kontak publik maksimal 5 kali per menit per IP
         RateLimiter::for('contact-form', function (Request $request): Limit {
             return Limit::perMinute(5)->by((string) $request->ip());
