@@ -28,27 +28,82 @@
                 <div class="panel-title">
                     <div>
                         <h2>Data Pelanggan</h2>
-                        <p>Pilih pelanggan terdaftar atau kosongkan untuk mendaftarkan pelanggan baru secara otomatis.</p>
+                        <p>Cari dan pilih pelanggan terdaftar, atau kosongkan untuk mendaftarkan pelanggan baru secara otomatis.</p>
                     </div>
                 </div>
 
                 <div class="form-grid">
+                    @php($customerSearchDescribedBy = trim('customer-search-hint '.($errors->has('user_id') ? 'user-id-error' : '')))
                     <div class="field full">
-                        <label for="user_id">Pelanggan Terdaftar (Opsional)</label>
-                        <select id="user_id" name="user_id">
-                            <option value="">-- Buat Pelanggan Baru --</option>
-                            @foreach($customers as $customer)
-                                @php($doc = $customer->dokumenPelanggan)
-                                <option value="{{ $customer->id }}"
-                                        data-sim="{{ $customer->sim_number ?? '' }}"
-                                        data-doc-status="{{ $doc?->status_verifikasi ?? 'belum_upload' }}"
-                                        data-doc-label="{{ $doc?->status_label ?? 'Belum Upload' }}"
-                                        @selected((string) old('user_id') === (string) $customer->id)>
-                                    {{ $customer->name }} ({{ $customer->email }})
-                                </option>
-                            @endforeach
-                        </select>
-                        @error('user_id')<p class="form-error">{{ $message }}</p>@enderror
+                        <label for="customer_search">Pelanggan Terdaftar (Opsional)</label>
+                        <span id="customer-search-hint" class="hint">Ketik minimal 2 karakter (nama, email, nomor HP/WA, atau nomor SIM). Kosongkan untuk membuat pelanggan baru.</span>
+                        <input type="hidden" id="user_id" name="user_id" value="{{ $selectedCustomer['id'] ?? '' }}">
+
+                        <div
+                            class="customer-combobox"
+                            id="customer-combobox"
+                            data-search-url="{{ route('kasir.pelanggan.search') }}"
+                            data-min-length="{{ \App\Http\Controllers\Kasir\TransaksiController::MIN_CUSTOMER_SEARCH_LENGTH }}"
+                            data-selected-customer="{{ json_encode($selectedCustomer) }}"
+                        >
+                            <div class="customer-combobox-input-wrap" id="customer-search-wrap" @if($selectedCustomer) hidden @endif>
+                                <x-icon name="search" class="customer-combobox-icon" />
+                                <input
+                                    id="customer_search"
+                                    type="search"
+                                    role="combobox"
+                                    aria-autocomplete="list"
+                                    aria-expanded="false"
+                                    aria-controls="customer-search-listbox"
+                                    aria-activedescendant=""
+                                    aria-describedby="{{ $customerSearchDescribedBy }}"
+                                    autocomplete="off"
+                                    autocorrect="off"
+                                    autocapitalize="none"
+                                    spellcheck="false"
+                                    enterkeyhint="search"
+                                    maxlength="100"
+                                    placeholder="Cari nama, email, HP/WA, atau nomor SIM..."
+                                    @error('user_id') aria-invalid="true" @enderror
+                                >
+                            </div>
+
+                            <ul
+                                id="customer-search-listbox"
+                                class="customer-combobox-list"
+                                role="listbox"
+                                aria-label="Hasil pencarian pelanggan"
+                                hidden
+                            ></ul>
+
+                            <div class="customer-selected-card" id="customer-selected-card" @unless($selectedCustomer) hidden @endunless>
+                                <div class="customer-selected-info">
+                                    <strong id="customer-selected-name">{{ $selectedCustomer['name'] ?? '' }}</strong>
+                                    <span class="tiny muted" id="customer-selected-meta">
+                                        @if($selectedCustomer)
+                                            {{ $selectedCustomer['email'] }}@if(! empty($selectedCustomer['phone'])) &bull; {{ $selectedCustomer['phone'] }}@endif
+                                        @endif
+                                    </span>
+                                </div>
+                                <div class="customer-selected-actions">
+                                    <span id="customer-selected-badge" class="badge{{ ! empty($selectedCustomer['doc_badge_class']) ? ' '.$selectedCustomer['doc_badge_class'] : '' }}">
+                                        {{ $selectedCustomer['doc_label'] ?? 'Belum Upload' }}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        id="customer-clear-btn"
+                                        class="btn btn-outline btn-small customer-clear-btn"
+                                        aria-label="Ganti pelanggan terpilih"
+                                    >
+                                        Ganti
+                                    </button>
+                                </div>
+                            </div>
+
+                            <p id="customer-search-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
+                        </div>
+
+                        @error('user_id')<p id="user-id-error" class="form-error">{{ $message }}</p>@enderror
                     </div>
 
                     <div class="field">
@@ -245,10 +300,32 @@
         (function () {
             const carSelect = document.getElementById('id_mobil');
             const versiInput = document.getElementById('versi');
-            const customerSelect = document.getElementById('user_id');
+            const userIdInput = document.getElementById('user_id');
+            const combobox = document.getElementById('customer-combobox');
+            const searchWrap = document.getElementById('customer-search-wrap');
+            const searchInput = document.getElementById('customer_search');
+            const listbox = document.getElementById('customer-search-listbox');
+            const selectedCard = document.getElementById('customer-selected-card');
+            const selectedName = document.getElementById('customer-selected-name');
+            const selectedMeta = document.getElementById('customer-selected-meta');
+            const selectedBadge = document.getElementById('customer-selected-badge');
+            const clearBtn = document.getElementById('customer-clear-btn');
+            const statusRegion = document.getElementById('customer-search-status');
             const simInput = document.getElementById('sim_number');
             const docNotice = document.getElementById('customer-doc-notice');
             const docNoticeText = document.getElementById('customer-doc-notice-text');
+
+            const searchUrl = combobox?.dataset.searchUrl || '';
+            const minLength = Number.parseInt(combobox?.dataset.minLength || '2', 10) || 2;
+            const DEBOUNCE_MS = 250;
+
+            let results = [];
+            let activeIndex = -1;
+            let lastQuery = '';
+            let debounceTimer = 0;
+            let fetchController = null;
+            let requestSeq = 0;
+            let autoFilledSim = '';
 
             function syncVersion() {
                 const selected = carSelect?.options[carSelect.selectedIndex];
@@ -257,17 +334,30 @@
                 }
             }
 
-            function syncCustomerDocNotice() {
-                if (!customerSelect || !docNotice || !docNoticeText) return;
-                const selected = customerSelect.options[customerSelect.selectedIndex];
+            function announce(message) {
+                if (!statusRegion) return;
+                statusRegion.textContent = '';
+                window.requestAnimationFrame(() => {
+                    if (document.body.contains(statusRegion)) {
+                        statusRegion.textContent = message;
+                    }
+                });
+            }
 
-                if (!customerSelect.value || !selected) {
+            function formatMeta(customer) {
+                return [customer.email, customer.phone].filter(Boolean).join(' • ');
+            }
+
+            function syncCustomerDocNotice(customer) {
+                if (!docNotice || !docNoticeText) return;
+
+                if (!customer) {
                     docNotice.hidden = true;
                     return;
                 }
 
-                const status = selected.dataset.docStatus || 'belum_upload';
-                const label = selected.dataset.docLabel || 'Belum Upload';
+                const status = customer.doc_status || 'belum_upload';
+                const label = customer.doc_label || 'Belum Upload';
 
                 docNotice.className = 'notice ' + (status === 'disetujui' ? 'success' : 'warning');
                 docNoticeText.textContent = status === 'disetujui'
@@ -276,17 +366,305 @@
                 docNotice.hidden = false;
             }
 
+            function closeList() {
+                if (!listbox || !searchInput) return;
+                listbox.hidden = true;
+                activeIndex = -1;
+                searchInput.setAttribute('aria-expanded', 'false');
+                searchInput.setAttribute('aria-activedescendant', '');
+            }
+
+            function openList() {
+                if (!listbox || !searchInput) return;
+                listbox.hidden = false;
+                searchInput.setAttribute('aria-expanded', 'true');
+            }
+
+            function setActiveIndex(nextIndex) {
+                if (!listbox || !searchInput) return;
+                const options = listbox.querySelectorAll('[role="option"]');
+                options.forEach((option, index) => {
+                    const isActive = index === nextIndex;
+                    option.setAttribute('aria-selected', String(isActive));
+                    if (isActive) {
+                        searchInput.setAttribute('aria-activedescendant', option.id);
+                        option.scrollIntoView({ block: 'nearest' });
+                    }
+                });
+                activeIndex = nextIndex;
+                if (nextIndex < 0) {
+                    searchInput.setAttribute('aria-activedescendant', '');
+                }
+            }
+
+            function renderMessage(text) {
+                if (!listbox) return;
+                listbox.textContent = '';
+                const item = document.createElement('li');
+                item.className = 'customer-combobox-empty';
+                item.setAttribute('role', 'presentation');
+                item.textContent = text;
+                listbox.appendChild(item);
+                activeIndex = -1;
+                searchInput?.setAttribute('aria-activedescendant', '');
+                openList();
+            }
+
+            function renderResults(items) {
+                if (!listbox) return;
+                listbox.textContent = '';
+                results = items;
+                activeIndex = -1;
+                searchInput?.setAttribute('aria-activedescendant', '');
+
+                if (items.length === 0) {
+                    renderMessage('Tidak ada pelanggan aktif yang cocok.');
+                    return;
+                }
+
+                items.forEach((customer, index) => {
+                    const option = document.createElement('li');
+                    option.id = 'customer-option-' + customer.id;
+                    option.className = 'customer-combobox-option';
+                    option.setAttribute('role', 'option');
+                    option.setAttribute('aria-selected', 'false');
+
+                    const main = document.createElement('div');
+                    main.className = 'customer-combobox-main';
+
+                    const nameEl = document.createElement('span');
+                    nameEl.className = 'customer-combobox-name';
+                    nameEl.textContent = String(customer.name || '');
+
+                    const metaEl = document.createElement('span');
+                    metaEl.className = 'customer-combobox-meta';
+                    metaEl.textContent = formatMeta(customer);
+
+                    main.append(nameEl, metaEl);
+
+                    const badge = document.createElement('span');
+                    badge.className = 'badge' + (customer.doc_badge_class ? ' ' + customer.doc_badge_class : '');
+                    badge.textContent = String(customer.doc_label || 'Belum Upload');
+
+                    option.append(main, badge);
+
+                    option.addEventListener('mouseenter', () => setActiveIndex(index));
+                    option.addEventListener('mousedown', (event) => {
+                        event.preventDefault();
+                    });
+                    option.addEventListener('click', () => selectCustomer(customer));
+
+                    listbox.appendChild(option);
+                });
+
+                openList();
+            }
+
+            function selectCustomer(customer) {
+                if (!userIdInput || !searchWrap || !selectedCard || !selectedName || !selectedMeta || !selectedBadge || !searchInput) {
+                    return;
+                }
+
+                userIdInput.value = String(customer.id);
+                selectedName.textContent = String(customer.name || '');
+                selectedMeta.textContent = formatMeta(customer);
+                selectedBadge.className = 'badge' + (customer.doc_badge_class ? ' ' + customer.doc_badge_class : '');
+                selectedBadge.textContent = String(customer.doc_label || 'Belum Upload');
+
+                searchInput.value = '';
+                searchInput.removeAttribute('aria-invalid');
+                searchWrap.hidden = true;
+                selectedCard.hidden = false;
+                results = [];
+                lastQuery = '';
+                closeList();
+
+                if (simInput && customer.sim_number && (!simInput.value || simInput.value === autoFilledSim)) {
+                    simInput.value = String(customer.sim_number);
+                    autoFilledSim = String(customer.sim_number);
+                }
+
+                syncCustomerDocNotice(customer);
+                announce('Pelanggan ' + String(customer.name || '') + ' dipilih.');
+                clearBtn?.focus();
+            }
+
+            function clearSelection() {
+                if (!userIdInput || !searchWrap || !selectedCard || !searchInput) return;
+
+                if (fetchController) {
+                    fetchController.abort();
+                    fetchController = null;
+                }
+                window.clearTimeout(debounceTimer);
+
+                userIdInput.value = '';
+                selectedCard.hidden = true;
+                searchWrap.hidden = false;
+                searchInput.value = '';
+                results = [];
+                lastQuery = '';
+                closeList();
+
+                if (simInput && autoFilledSim && simInput.value === autoFilledSim) {
+                    simInput.value = '';
+                }
+                autoFilledSim = '';
+
+                syncCustomerDocNotice(null);
+                announce('Pilihan pelanggan dihapus. Mode pelanggan baru aktif.');
+                searchInput.focus();
+            }
+
+            async function performSearch(query) {
+                if (!searchUrl || !document.body.contains(combobox)) return;
+
+                if (fetchController) {
+                    fetchController.abort();
+                }
+
+                const controller = new AbortController();
+                fetchController = controller;
+                const seq = ++requestSeq;
+
+                renderMessage('Mencari pelanggan...');
+
+                try {
+                    const url = new URL(searchUrl, window.location.origin);
+                    url.searchParams.set('q', query);
+
+                    const response = await fetch(url.toString(), {
+                        method: 'GET',
+                        headers: { Accept: 'application/json' },
+                        credentials: 'same-origin',
+                        signal: controller.signal,
+                    });
+
+                    if (seq !== requestSeq || !document.body.contains(combobox)) return;
+
+                    if (response.status === 429) {
+                        results = [];
+                        renderMessage('Terlalu banyak pencarian. Tunggu sebentar.');
+                        announce('Terlalu banyak pencarian. Tunggu sebentar.');
+                        return;
+                    }
+
+                    if (!response.ok) {
+                        results = [];
+                        renderMessage('Gagal memuat data pelanggan. Coba lagi.');
+                        announce('Gagal memuat data pelanggan. Coba lagi.');
+                        return;
+                    }
+
+                    const payload = await response.json();
+                    if (seq !== requestSeq || !document.body.contains(combobox)) return;
+
+                    const items = Array.isArray(payload?.data) ? payload.data : [];
+                    lastQuery = query;
+                    renderResults(items);
+                    announce(items.length === 0 ? 'Tidak ada pelanggan aktif yang cocok.' : 'Ditemukan ' + items.length + ' pelanggan.');
+                } catch (error) {
+                    if (error?.name === 'AbortError' || seq !== requestSeq || !document.body.contains(combobox)) {
+                        return;
+                    }
+                    results = [];
+                    renderMessage('Koneksi terputus. Gagal memuat data pelanggan.');
+                    announce('Koneksi terputus. Gagal memuat data pelanggan.');
+                }
+            }
+
             carSelect?.addEventListener('change', syncVersion);
             syncVersion();
 
-            customerSelect?.addEventListener('change', function () {
-                const selected = customerSelect.options[customerSelect.selectedIndex];
-                if (simInput && selected?.dataset.sim && !simInput.value) {
-                    simInput.value = selected.dataset.sim;
-                }
-                syncCustomerDocNotice();
+            simInput?.addEventListener('input', () => {
+                autoFilledSim = '';
             });
-            syncCustomerDocNotice();
+
+            searchInput?.addEventListener('input', () => {
+                searchInput.removeAttribute('aria-invalid');
+                const query = searchInput.value.trim();
+
+                window.clearTimeout(debounceTimer);
+                if (fetchController) {
+                    fetchController.abort();
+                    fetchController = null;
+                }
+
+                if (query.length < minLength) {
+                    results = [];
+                    lastQuery = '';
+                    closeList();
+                    return;
+                }
+
+                debounceTimer = window.setTimeout(() => {
+                    performSearch(query);
+                }, DEBOUNCE_MS);
+            });
+
+            searchInput?.addEventListener('focus', () => {
+                const query = searchInput.value.trim();
+                if (query.length >= minLength && query === lastQuery && results.length > 0) {
+                    openList();
+                }
+            });
+
+            searchInput?.addEventListener('keydown', (event) => {
+                const isOpen = listbox && !listbox.hidden;
+
+                if (event.key === 'ArrowDown') {
+                    if (results.length === 0) return;
+                    event.preventDefault();
+                    if (!isOpen) {
+                        openList();
+                        setActiveIndex(0);
+                    } else {
+                        setActiveIndex((activeIndex + 1) % results.length);
+                    }
+                } else if (event.key === 'ArrowUp') {
+                    if (!isOpen || results.length === 0) return;
+                    event.preventDefault();
+                    setActiveIndex((activeIndex - 1 + results.length) % results.length);
+                } else if (event.key === 'Enter') {
+                    if (event.isComposing) return;
+                    if (isOpen) {
+                        event.preventDefault();
+                        if (activeIndex >= 0 && results[activeIndex]) {
+                            selectCustomer(results[activeIndex]);
+                        }
+                    }
+                } else if (event.key === 'Escape') {
+                    if (isOpen) {
+                        event.preventDefault();
+                        closeList();
+                    }
+                }
+            });
+
+            clearBtn?.addEventListener('click', clearSelection);
+
+            if (combobox) {
+                const handleOutsideClick = (event) => {
+                    if (!document.body.contains(combobox)) {
+                        document.removeEventListener('click', handleOutsideClick);
+                        return;
+                    }
+                    if (!combobox.contains(event.target)) {
+                        closeList();
+                    }
+                };
+                document.addEventListener('click', handleOutsideClick);
+
+                try {
+                    const initialRaw = combobox.dataset.selectedCustomer || '';
+                    const initialCustomer = initialRaw ? JSON.parse(initialRaw) : null;
+                    if (initialCustomer && initialCustomer.id) {
+                        syncCustomerDocNotice(initialCustomer);
+                    }
+                } catch (_) {
+                    syncCustomerDocNotice(null);
+                }
+            }
         })();
     </script>
     @endpush

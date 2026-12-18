@@ -104,7 +104,8 @@ class KasirOperasionalTest extends TestCase
 
             $this->actingAs($staff)->get(route('kasir.transaksi.create'))
                 ->assertOk()
-                ->assertViewHasAll(['cars', 'customers']);
+                ->assertViewHasAll(['cars', 'selectedCustomer'])
+                ->assertViewMissing('customers');
 
             $this->actingAs($staff)->get(route('kasir.transaksi.show', $order->id_transaksi))
                 ->assertOk()
