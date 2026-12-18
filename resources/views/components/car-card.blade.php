@@ -1,4 +1,4 @@
-@props(['car', 'start' => null, 'end' => null])
+@props(['car', 'start' => null, 'end' => null, 'catalogFilters' => []])
 
 @php
     $start = $start ?? request()->query->all()['start'] ?? now()->addDay()->format('Y-m-d');
@@ -13,7 +13,7 @@
         && $endDate->greaterThan($startDate);
     $isMaintenance = $car->status_ketersediaan === 'maintenance';
     $isAvailable = $isValidRange && $car->isAvailableForDates($start, $end);
-    $detailParams = ['slug' => $car->slug];
+    $detailParams = ['slug' => $car->slug] + $catalogFilters;
     if ($start !== '') {
         $detailParams['start'] = $start;
     }

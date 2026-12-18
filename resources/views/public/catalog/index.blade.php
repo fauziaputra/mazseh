@@ -1,5 +1,5 @@
 <x-layouts.app title="Katalog Mobil | MAZSEH">
-    <div class="container">
+    <div class="container catalog-page">
         <div class="page-top">
             <div class="breadcrumbs">
                 <a href="{{ route('home') }}">Beranda</a>
@@ -160,7 +160,7 @@
 
                 <div class="car-grid">
                     @forelse($cars as $car)
-                        <x-car-card :car="$car" :start="$start" :end="$end" />
+                        <x-car-card :car="$car" :start="$start" :end="$end" :catalog-filters="$catalogFilters" />
                     @empty
                         <div class="empty-state">
                             <x-icon name="search" />

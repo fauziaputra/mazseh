@@ -6717,6 +6717,38 @@ input:is([type=date],[type=time],[type=datetime-local],[type=month]):hover::-web
   grid-template-columns: minmax(160px,.8fr) minmax(0,2fr) auto;
 }
 
+.home-date-shortcut.btn {
+  display: none;
+}
+
+.vehicle-detail #detail-schedule-form .form-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 152px), 1fr));
+}
+
+body:has(.catalog-page, .vehicle-detail) .ai-say {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .vehicle-detail.container {
+    width: auto;
+    max-width: var(--max);
+    margin-inline-start: max(32px, calc((100% - var(--max)) / 2));
+    margin-inline-end: max(100px, calc((100% - var(--max)) / 2));
+  }
+}
+
+@media (max-width: 767px) {
+  .home-date-shortcut.btn {
+    display: inline-flex;
+    margin-bottom: 12px;
+  }
+
+  #cari-jadwal {
+    scroll-margin-top: 16px;
+  }
+}
+
 .console-static .console-label {
   font-size: 11px;
   color: var(--sub);

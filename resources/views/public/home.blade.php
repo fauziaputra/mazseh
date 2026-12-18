@@ -1,5 +1,6 @@
 <x-layouts.app title="MAZSEH | Sewa Mobil untuk Setiap Perjalanan">
     <div class="container hero-wrap">
+        <a class="btn btn-primary home-date-shortcut" href="#cari-jadwal">Pilih Tanggal Sewa</a>
         @php($hasMultipleSlides = count($heroSlides) > 1)
         <section
             class="hero-carousel"
@@ -85,7 +86,7 @@
         </section>
 
         <!-- Booking Console Form -->
-        <form action="{{ route('catalog.index') }}" method="GET" data-rental-range="1">
+        <form id="cari-jadwal" tabindex="-1" action="{{ route('catalog.index') }}" method="GET" data-rental-range="1">
             <div class="booking-console is-compact">
                 {{-- Satu kota: tampil sebagai teks, bukan pilihan. Lebih dari satu kota: kembali jadi dropdown. --}}
                 @if($cities->count() > 1)

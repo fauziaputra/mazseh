@@ -10,12 +10,12 @@
         $checkoutUrl = route('checkout.create', ['slug' => $car->slug, 'start' => $start, 'end' => $end]);
     @endphp
 
-    <div class="container">
+    <div class="container vehicle-detail">
         <div class="page-top">
             <div class="breadcrumbs">
                 <a href="{{ route('home') }}">Beranda</a>
                 <x-icon name="chevron" />
-                <a href="{{ route('catalog.index') }}">Sewa Mobil</a>
+                <a href="{{ route('catalog.index', $catalogFilters + ['start' => $start, 'end' => $end]) }}">Sewa Mobil</a>
                 <x-icon name="chevron" />
                 <span>{{ $car->merk_model }}</span>
             </div>
@@ -109,6 +109,9 @@
                     data-is-maintenance="{{ $isMaintenance ? '1' : '0' }}"
                     data-daily-rate="{{ (float) $car->harga_sewa }}"
                 >
+                    @foreach($catalogFilters as $name => $value)
+                        <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+                    @endforeach
                     <div class="form-grid">
                         <div class="field">
                             <label for="detail-start">Tanggal ambil</label>

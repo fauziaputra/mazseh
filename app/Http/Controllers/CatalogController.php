@@ -10,6 +10,8 @@ use Illuminate\View\View;
 
 class CatalogController extends Controller
 {
+    private const CATALOG_FILTERS = ['query', 'city', 'category', 'transmission', 'max', 'sort'];
+
     public function __construct(public RentalDateRangeService $rentalDateRange) {}
 
     /**
@@ -70,7 +72,9 @@ class CatalogController extends Controller
 
         $cars = $query->get();
 
-        return view('public.catalog.index', compact('categories', 'cities', 'cars', 'start', 'end', 'dateRange'));
+        $catalogFilters = $this->catalogFilters($request);
+
+        return view('public.catalog.index', compact('categories', 'cities', 'cars', 'start', 'end', 'dateRange', 'catalogFilters'));
     }
 
     /**
@@ -86,6 +90,17 @@ class CatalogController extends Controller
         $start = $dateRange['start'];
         $end = $dateRange['end'];
 
-        return view('public.catalog.show', compact('car', 'start', 'end', 'dateRange'));
+        $catalogFilters = $this->catalogFilters($request);
+
+        return view('public.catalog.show', compact('car', 'start', 'end', 'dateRange', 'catalogFilters'));
+    }
+
+    /** @return array<string, string> */
+    private function catalogFilters(Request $request): array
+    {
+        return array_filter(
+            array_intersect_key($request->query->all(), array_flip(self::CATALOG_FILTERS)),
+            fn (mixed $value): bool => is_string($value) && $value !== '',
+        );
     }
 }
