@@ -20,7 +20,7 @@
 
     @if(! empty($demoCodePreview))
         <div class="notice warning error-summary" style="margin-bottom:16px; align-items:flex-start;" role="note">
-            <x-icon name="spark" />
+            <x-icon name="info" />
             <div class="grow">
                 <strong>Mode Evaluasi Akun Demo</strong>
                 <p class="small" style="color:inherit; margin-top:4px;">

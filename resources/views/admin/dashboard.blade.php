@@ -68,7 +68,7 @@
         $maxCarRentals = max(1, $topCars->max('total_sewa') ?? 0);
     @endphp
 
-    <div class="dashboard-grid">
+    <div class="dashboard-grid dashboard-grid-stacked">
         <section class="panel" data-revenue-panel>
             <div class="panel-title">
                 <div>
@@ -98,27 +98,31 @@
             </div>
         </section>
 
-        <section class="panel" data-status-chart>
+        <section class="panel status-chart" aria-labelledby="order-status-heading" data-status-chart>
             <div class="panel-title">
                 <div>
-                    <h2>Status Pesanan</h2>
+                    <h2 id="order-status-heading">Status Pesanan</h2>
                     <p>{{ $statusTotal }} pesanan tercatat di seluruh kanal.</p>
                 </div>
             </div>
-            <div class="status-stack" aria-hidden="true">
+            <div class="status-chart-grid">
                 @foreach($orderStatusDistribution as $key => $status)
-                    @if($status['count'] > 0)
-                        <span class="tone-{{ $status['badge'] }}" data-status="{{ $key }}" style="width:{{ round($status['count'] / $statusTotal * 100, 2) }}%" title="{{ $status['label'] }}: {{ $status['count'] }}"></span>
-                    @endif
+                    @php
+                        $percentage = $statusTotal > 0 ? $status['count'] / $statusTotal * 100 : 0;
+                    @endphp
+                    <a href="{{ route('kasir.transaksi.index', ['status' => $key]) }}"
+                        class="status-chart-item tone-{{ $status['badge'] }}"
+                        data-status="{{ $key }}"
+                        style="--status-angle: {{ round($percentage * 3.6, 4) }}deg;"
+                        aria-label="{{ $status['label'] }}, {{ $status['count'] }} dari {{ $statusTotal }} pesanan, {{ round($percentage) }}%">
+                        <span class="status-chart-ring" aria-hidden="true">
+                            <strong>{{ round($percentage) }}<small>%</small></strong>
+                        </span>
+                        <span class="status-chart-label">{{ $status['label'] }}</span>
+                        <span class="status-chart-count">{{ $status['count'] }} / {{ $statusTotal }} pesanan</span>
+                    </a>
                 @endforeach
             </div>
-            @foreach($orderStatusDistribution as $key => $status)
-                <a href="{{ route('kasir.transaksi.index', ['status' => $key]) }}" class="meter-row" data-status="{{ $key }}" style="color:var(--ink);">
-                    <span>{{ $status['label'] }}</span>
-                    <strong>{{ $status['count'] }} <small style="display:inline;">({{ $statusTotal > 0 ? round($status['count'] / $statusTotal * 100) : 0 }}%)</small></strong>
-                    <span class="meter-track"><span class="meter-fill tone-{{ $status['badge'] }}" style="width:{{ $statusTotal > 0 ? round($status['count'] / $statusTotal * 100, 2) : 0 }}%"></span></span>
-                </a>
-            @endforeach
         </section>
     </div>
 

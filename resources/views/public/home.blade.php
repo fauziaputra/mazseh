@@ -274,6 +274,7 @@
                     const canLoop = slides.length >= 3;
                     const supportsSiblingCount = CSS.supports('order: sibling-count()');
                     const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+                    const autoplayQuery = window.matchMedia('(min-width: 768px) and (hover: hover) and (pointer: fine)');
 
                     if (!supportsSiblingCount) {
                         track.style.setProperty('--children-count', String(slides.length));
@@ -476,6 +477,7 @@
 
                         if (
                             !document.contains(carousel) ||
+                            !autoplayQuery.matches ||
                             reducedMotionQuery.matches ||
                             isScrolling ||
                             isHovered ||
@@ -582,6 +584,8 @@
                         }
                         syncAutoPlayState();
                     }, { signal: controller.signal });
+
+                    autoplayQuery.addEventListener('change', syncAutoPlayState, { signal: controller.signal });
 
                     let observer = null;
                     if ('IntersectionObserver' in window) {

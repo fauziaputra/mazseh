@@ -13,7 +13,7 @@
 
     <section class="stats-grid" aria-label="Statistik sesi chat AI">
         <div class="stat-card">
-            <div class="stat-label"><span>Total Sesi Chat</span><x-icon name="spark" /></div>
+            <div class="stat-label"><span>Total Sesi Chat</span><x-icon name="message" /></div>
             <span class="stat-value">{{ $stats['total'] ?? 0 }}</span>
             <span class="stat-note">Seluruh percakapan tercatat</span>
         </div>

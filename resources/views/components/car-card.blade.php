@@ -50,7 +50,7 @@
         <p class="small">{{ $car->label ?? 'Pilihan armada MAZSEH' }}</p>
         
         <div class="car-specs">
-            <span><x-icon name="gear" /> {{ $car->transmisi }}</span>
+            <span><x-icon name="transmission" /> {{ $car->transmisi }}</span>
             <span><x-icon name="users" /> {{ $car->jumlah_kursi }} kursi</span>
             <span><x-icon name="fuel" /> {{ $car->bahan_bakar }}</span>
         </div>

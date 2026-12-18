@@ -12,6 +12,17 @@
             </div>
         </div>
 
+        <div
+            id="catalog-navigation-error"
+            class="notice error catalog-navigation-error"
+            data-offline-message="Koneksi internet terputus. Filter tetap tersimpan dan hasil yang terlihat masih dari pencarian sebelumnya."
+            data-error-message="Katalog belum bisa dimuat. Filter tetap tersimpan dan hasil yang terlihat masih dari pencarian sebelumnya."
+            hidden
+        >
+            <span role="alert"></span>
+            <button type="button" class="btn btn-outline">Coba Lagi</button>
+        </div>
+
         @php
             $activeFilterCount = collect([
                 filled(request('query')),
@@ -38,7 +49,7 @@
                     <a href="{{ route('catalog.index') }}" class="text-link" style="min-height:auto;">Reset</a>
                 </div>
 
-                <form action="{{ route('catalog.index') }}" method="GET" id="catalog-filter-form" data-rental-range="1">
+                <form action="{{ route('catalog.index') }}" method="GET" id="catalog-filter-form" data-rental-range="1" data-navigation-error="catalog-navigation-error">
                     <div class="filter-fields">
                         <div class="field">
                             <label for="filter-query">Cari mobil</label>
@@ -70,7 +81,7 @@
                             </select>
                         </div>
 
-                        <div class="field">
+                        <div class="field filter-date-field">
                             <label for="filter-start">Tanggal ambil</label>
                             <input
                                 id="filter-start"
@@ -85,7 +96,7 @@
                             <p id="filter-start-error" class="form-error" @if(! $dateRange['start_error']) hidden @endif>{{ $dateRange['start_error'] }}</p>
                         </div>
 
-                        <div class="field">
+                        <div class="field filter-date-field">
                             <label for="filter-end">Tanggal kembali</label>
                             <input
                                 id="filter-end"
@@ -144,7 +155,7 @@
                         @endif
                     </span>
 
-                    <form id="sort-form" action="{{ route('catalog.index') }}" method="GET" style="display:inline-flex;">
+                    <form id="sort-form" action="{{ route('catalog.index') }}" method="GET" data-navigation-error="catalog-navigation-error" style="display:inline-flex;">
                         @foreach(request()->except('sort') as $key => $val)
                             @if(is_scalar($val))
                                 <input type="hidden" name="{{ $key }}" value="{{ $val }}">

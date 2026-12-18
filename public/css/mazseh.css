@@ -1617,6 +1617,23 @@ small {
   color: var(--red);
 }
 
+.catalog-navigation-error {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.catalog-navigation-error[hidden] {
+  display: none;
+}
+
+@media (max-width: 479px) {
+  .catalog-page .filter-date-field {
+    grid-column: 1/-1;
+  }
+}
+
 /* ============================================================
    FORMULIR, PESANAN & HALAMAN INFO
    ============================================================ */
@@ -2284,6 +2301,10 @@ form[data-rental-range] input[type=date]:is([aria-invalid="true"], :user-invalid
   grid-template-columns: 1.8fr 1fr;
   gap: 24px;
   margin-bottom: 28px;
+}
+
+.dashboard-grid.dashboard-grid-stacked {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .dashboard-grid>.panel {
@@ -6934,33 +6955,10 @@ body:has(.catalog-page, .vehicle-detail) .ai-say {
   box-shadow: 0 1px 2px #0f172a1f;
 }
 
-.meter-fill,
-.status-stack span {
+.meter-fill {
   transform-origin: left;
   transition: opacity var(--motion);
   animation: meter-grow .7s var(--ease) both;
-}
-
-.meter-row {
-  transition: background var(--motion);
-}
-
-a.meter-row {
-  margin-inline: -8px;
-  padding-inline: 8px;
-  border-radius: 8px;
-}
-
-.meter-row.is-highlight {
-  background: var(--muted);
-}
-
-.meter-row.is-dim {
-  opacity: .55;
-}
-
-.status-stack span.is-dim {
-  opacity: .25;
 }
 
 @keyframes chart-grow {
@@ -6977,15 +6975,13 @@ a.meter-row {
 
 @media(prefers-reduced-motion:reduce) {
   .chart-bar,
-  .meter-fill,
-  .status-stack span {
+  .meter-fill {
     animation: none;
     transition: none;
   }
 
   .chart-tooltip,
-  .segmented button,
-  .meter-row {
+  .segmented button {
     transition: none;
   }
 }
@@ -6999,18 +6995,101 @@ a.meter-row {
   color: var(--sub);
 }
 
-.status-stack {
-  display: flex;
-  height: 12px;
-  margin-bottom: 8px;
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--muted);
+.status-chart {
+  border-radius: 24px;
+  container-type: inline-size;
 }
 
-.status-stack span {
-  display: block;
-  height: 100%;
+.status-chart-grid {
+  --status-chart-gap: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--status-chart-gap);
+}
+
+@container (width < 720px) {
+  .status-chart-item:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: calc((100% - var(--status-chart-gap)) / 2);
+  }
+}
+
+@container (min-width: 720px) {
+  .status-chart-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.status-chart-item {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: center;
+  align-items: start;
+  gap: 4px;
+  padding: 12px 4px;
+  border-radius: 12px;
+  color: var(--ink);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.status-chart-item:is(:hover, :focus-visible, .is-highlight) {
+  background: color-mix(in srgb, var(--muted) 50%, white);
+}
+
+.status-chart-item.is-dim {
+  opacity: .65;
+}
+
+.status-chart-ring {
+  --ring-width: 9px;
+  --ring-cap: radial-gradient(circle at 50% calc(var(--ring-width) / 2), var(--status-color) calc(var(--ring-width) / 2 - .5px), transparent calc(var(--ring-width) / 2));
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(100%, 112px);
+  aspect-ratio: 1;
+  margin-bottom: 8px;
+  font-size: 24px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-chart-ring::before,
+.status-chart-ring::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  content: '';
+}
+
+.status-chart-ring::before {
+  background:
+    var(--ring-cap),
+    conic-gradient(var(--status-color) var(--status-angle), var(--muted) 0deg);
+  mask: radial-gradient(farthest-side, transparent calc(100% - var(--ring-width)), #000 calc(100% - var(--ring-width) + .5px));
+}
+
+.status-chart-ring::after {
+  background: var(--ring-cap);
+  transform: rotate(var(--status-angle));
+}
+
+.status-chart-ring small,
+.status-chart-count {
+  color: var(--sub);
+  font-size: 13px;
+}
+
+.status-chart-ring small {
+  margin-inline-start: 2px;
+  font-weight: 500;
+}
+
+.status-chart-label {
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .meter-row {
@@ -7049,23 +7128,23 @@ a.meter-row {
 }
 
 .tone-amber {
-  background: var(--amber);
+  --status-color: var(--amber);
 }
 
 .tone-purple {
-  background: var(--purple);
+  --status-color: var(--purple);
 }
 
 .tone-blue {
-  background: var(--blue);
+  --status-color: var(--blue);
 }
 
 .tone-green {
-  background: var(--green);
+  --status-color: var(--green);
 }
 
 .tone-red {
-  background: var(--red);
+  --status-color: var(--red);
 }
 
 .tone-orange {

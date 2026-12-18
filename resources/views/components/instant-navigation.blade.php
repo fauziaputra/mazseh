@@ -186,17 +186,19 @@
         heading.focus({ preventScroll: true });
     }
 
-    async function visit(url, scrollTop = 0) {
+    async function visit(url, scrollTop = 0, onError = null) {
         const id = ++visitId;
         const scroll = () => window.scrollTo({ top: scrollTop, behavior: 'instant' });
 
-        currentUrl = url;
-        hasUnsavedInput = false;
-        markActive(url);
+        if (!onError) {
+            currentUrl = url;
+            hasUnsavedInput = false;
+            markActive(url);
+        }
 
         try {
             // Tampilkan salinan terakhir seketika; terkunci sampai data terbaru tiba.
-            const snapshot = snapshots.get(url);
+            const snapshot = onError ? null : snapshots.get(url);
             const hasPreview = Boolean(snapshot && await swapPage(snapshot, { animate: true, onSwap: scroll }));
             if (id !== visitId) return;
             setLoading(true);
@@ -211,7 +213,12 @@
                 remember(fresh.url, fresh.html, page);
                 if (id !== visitId) return;
             }
-            if (fresh.url !== url) {
+            if (onError) {
+                history[fresh.url === currentUrl ? 'replaceState' : 'pushState'](null, '', fresh.url);
+                currentUrl = fresh.url;
+                hasUnsavedInput = false;
+                markActive(fresh.url);
+            } else if (fresh.url !== url) {
                 currentUrl = fresh.url;
                 history.replaceState(null, '', fresh.url);
             }
@@ -221,18 +228,24 @@
             document.dispatchEvent(new CustomEvent('page:visit'));
             preloadStaticPages();
         } catch (error) {
-            if (id === visitId) location.replace(url);
+            if (id !== visitId) return;
+            if (onError) {
+                setLoading(false);
+                onError();
+            } else {
+                location.replace(url);
+            }
         }
     }
 
-    function navigate(url, keepScroll = false) {
+    function navigate(url, keepScroll = false, onError = null) {
         scrollPositions.set(currentUrl, window.scrollY);
-        history[url === currentUrl ? 'replaceState' : 'pushState'](null, '', url);
+        if (!onError) history[url === currentUrl ? 'replaceState' : 'pushState'](null, '', url);
         document.getElementById('kasir-sidebar-scrim')?.click();
         try {
             document.querySelectorAll('[popover]:popover-open').forEach(el => el.hidePopover?.());
         } catch (_) {}
-        visit(url, keepScroll ? window.scrollY : 0);
+        visit(url, keepScroll ? window.scrollY : 0, onError);
     }
 
     document.addEventListener('click', event => {
@@ -253,7 +266,22 @@
         if (form.method === 'get' && !form.target && isSameLayout(url)) {
             event.preventDefault();
             url.search = new URLSearchParams(new FormData(form, event.submitter)).toString();
-            navigate(pageKey(url.href));
+            const notice = document.getElementById(form.dataset.navigationError);
+            if (!notice) {
+                navigate(pageKey(url.href));
+                return;
+            }
+
+            const message = notice.querySelector('[role="alert"]');
+            const retry = notice.querySelector('button');
+            notice.hidden = true;
+            message.textContent = '';
+            navigate(pageKey(url.href), false, () => {
+                notice.hidden = false;
+                message.textContent = navigator.onLine ? notice.dataset.errorMessage : notice.dataset.offlineMessage;
+                retry.onclick = () => form.requestSubmit(event.submitter);
+                retry.focus();
+            });
             return;
         }
 

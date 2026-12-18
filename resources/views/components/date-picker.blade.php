@@ -8,7 +8,6 @@
     const weekdays = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
     const longDate = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     const rangePairs = [['start', 'end'], ['start_date', 'end_date'], ['tanggal_masuk', 'tanggal_selesai']];
-    const chevron = d => `<svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 
     let panel, field, viewYear, viewMonth, focusIso;
 
@@ -104,9 +103,9 @@
         panel.setAttribute('aria-label', 'Pilih tanggal');
         panel.innerHTML = `
             <div class="datepicker-head">
-                <button type="button" class="datepicker-nav" data-step="-1" aria-label="Bulan sebelumnya">${chevron('m15 5-7 7 7 7')}</button>
+                <button type="button" class="datepicker-nav" data-step="-1" aria-label="Bulan sebelumnya"><x-icon name="chevron-left" /></button>
                 <strong class="datepicker-title" aria-live="polite"></strong>
-                <button type="button" class="datepicker-nav" data-step="1" aria-label="Bulan berikutnya">${chevron('m9 5 7 7-7 7')}</button>
+                <button type="button" class="datepicker-nav" data-step="1" aria-label="Bulan berikutnya"><x-icon name="chevron" /></button>
             </div>
             <div class="datepicker-weekdays" aria-hidden="true">${weekdays.map(day => `<span>${day}</span>`).join('')}</div>
             <div class="datepicker-grid"></div>

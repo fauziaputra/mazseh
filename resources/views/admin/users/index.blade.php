@@ -8,7 +8,7 @@
             <form action="{{ route('admin.maintenance.run') }}" method="POST" data-confirm="Jalankan pembersihan dokumen kedaluwarsa &amp; pengecekan akun tidak aktif 30 hari sekarang?">
                 @csrf
                 <button type="submit" class="btn btn-outline">
-                    <x-icon name="spark" />
+                    <x-icon name="wrench" />
                     <span>Jalankan Pembersihan Otomatis</span>
                 </button>
             </form>

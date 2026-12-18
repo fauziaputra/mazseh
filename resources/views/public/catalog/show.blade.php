@@ -49,7 +49,7 @@
 
                 <div class="spec-grid">
                     <div class="spec-item">
-                        <x-icon name="gear" />
+                        <x-icon name="transmission" />
                         <strong>{{ $car->transmisi }}</strong>
                         <span>Transmisi</span>
                     </div>
