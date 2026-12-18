@@ -144,6 +144,7 @@
                               action="{{ route('kasir.transaksi.reschedule', $order->id_transaksi) }}"
                               method="POST"
                               aria-labelledby="reschedule-heading"
+                              data-rental-range="1"
                               data-daily-rate="{{ $lockedDailyRate }}"
                               data-net-paid="{{ $netPaid }}"
                               data-old-start="{{ $order->tanggal_mulai->format('Y-m-d') }}"
@@ -159,10 +160,13 @@
                                            name="start"
                                            type="date"
                                            min="{{ now()->format('Y-m-d') }}"
+                                           data-error="reschedule-start-error"
+                                           data-min-error="Tanggal mulai baru minimal hari ini."
+                                           data-required-error="Tanggal mulai baru wajib diisi."
                                            required
                                            value="{{ old('start', $order->tanggal_mulai->format('Y-m-d')) }}"
-                                           @error('start') aria-invalid="true" aria-describedby="reschedule-start-error" @enderror>
-                                    @error('start')<p id="reschedule-start-error" class="form-error">{{ $message }}</p>@enderror
+                                           @error('start') aria-invalid="true" aria-describedby="reschedule-start-error" data-server-error="{{ $message }}" @enderror>
+                                    <p id="reschedule-start-error" class="form-error" @unless($errors->has('start')) hidden @endunless>@error('start'){{ $message }}@enderror</p>
                                 </div>
 
                                 <div class="field">
@@ -170,11 +174,15 @@
                                     <input id="reschedule_end"
                                            name="end"
                                            type="date"
-                                           min="{{ now()->addDay()->format('Y-m-d') }}"
+                                           min="{{ \App\Services\RentalDateRangeService::minEndDate(old('start', $order->tanggal_mulai->format('Y-m-d'))) }}"
+                                           data-base-min="{{ now()->addDay()->format('Y-m-d') }}"
+                                           data-error="reschedule-end-error"
+                                           data-range-error="Tanggal selesai baru harus setelah tanggal mulai."
+                                           data-required-error="Tanggal selesai baru wajib diisi."
                                            required
                                            value="{{ old('end', $order->tanggal_selesai->format('Y-m-d')) }}"
-                                           @error('end') aria-invalid="true" aria-describedby="reschedule-end-error" @enderror>
-                                    @error('end')<p id="reschedule-end-error" class="form-error">{{ $message }}</p>@enderror
+                                           @error('end') aria-invalid="true" aria-describedby="reschedule-end-error" data-server-error="{{ $message }}" @enderror>
+                                    <p id="reschedule-end-error" class="form-error" @unless($errors->has('end')) hidden @endunless>@error('end'){{ $message }}@enderror</p>
                                 </div>
 
                                 <div class="field">
@@ -469,40 +477,24 @@
                     return Math.round((endUtc - startUtc) / 86400000);
                 }
 
-                function nextDayIso(dateStr) {
-                    if (!dateStr) return '';
-
-                    if (typeof Temporal !== 'undefined' && Temporal.PlainDate) {
-                        try {
-                            return Temporal.PlainDate.from(dateStr).add({ days: 1 }).toString();
-                        } catch (_) {
-                            return '';
-                        }
-                    }
-
-                    const parts = dateStr.split('-').map(Number);
-                    if (parts.length !== 3) return '';
-                    const next = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + 1));
-                    const year = next.getUTCFullYear();
-                    const month = String(next.getUTCMonth() + 1).padStart(2, '0');
-                    const day = String(next.getUTCDate()).padStart(2, '0');
-                    return year + '-' + month + '-' + day;
-                }
-
                 function updateSummary() {
                     if (!startInput || !endInput || !calcBox || !calcTitle || !calcDetail) return;
 
-                    const nextMinEnd = nextDayIso(startInput.value);
-                    if (nextMinEnd) {
-                        endInput.min = nextMinEnd;
-                    }
-
                     const days = diffPlainDays(startInput.value, endInput.value);
 
-                    if (days === null || days < 1) {
-                        calcBox.className = 'notice warning';
+                    if (!startInput.validity.valid && startInput.validationMessage) {
+                        calcBox.className = 'notice error';
                         calcTitle.textContent = 'Rentang tanggal belum valid';
-                        calcDetail.textContent = 'Tanggal selesai harus lebih besar dari tanggal mulai (minimal 1 hari sewa).';
+                        calcDetail.textContent = startInput.validationMessage;
+                        if (extraWrap) extraWrap.hidden = true;
+                        if (confirmCheckbox) confirmCheckbox.checked = false;
+                        return;
+                    }
+
+                    if (days === null || days < 1) {
+                        calcBox.className = 'notice error';
+                        calcTitle.textContent = 'Rentang tanggal belum valid';
+                        calcDetail.textContent = 'Tanggal selesai baru harus setelah tanggal mulai (minimal 1 hari sewa).';
                         if (extraWrap) extraWrap.hidden = true;
                         if (confirmCheckbox) confirmCheckbox.checked = false;
                         return;
@@ -537,6 +529,7 @@
 
                 startInput?.addEventListener('change', updateSummary);
                 endInput?.addEventListener('change', updateSummary);
+                form.addEventListener('date-range:change', updateSummary);
                 updateSummary();
             })();
         </script>

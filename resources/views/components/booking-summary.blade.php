@@ -1,14 +1,15 @@
 @props(['car', 'start', 'end', 'time' => '09:00', 'service' => 'Lepas kunci'])
 
 @php
-    $startDate = \Carbon\Carbon::parse($start);
-    $endDate = \Carbon\Carbon::parse($end);
-    $days = max(1, $startDate->diffInDays($endDate));
+    $startDate = \App\Services\RentalDateRangeService::parseStrictDate($start);
+    $endDate = \App\Services\RentalDateRangeService::parseStrictDate($end);
+    $isValidRange = $startDate !== null && $endDate !== null && $endDate->greaterThan($startDate);
+    $days = $isValidRange ? (int) $startDate->diffInDays($endDate) : null;
     $dailyRate = (float) $car->harga_sewa;
     $driverRate = ($service === 'Dengan sopir') ? 200000 : 0;
-    $rentalTotal = $dailyRate * $days;
-    $driverTotal = $driverRate * $days;
-    $grandTotal = $rentalTotal + $driverTotal;
+    $rentalTotal = $days !== null ? $dailyRate * $days : null;
+    $driverTotal = $days !== null ? $driverRate * $days : null;
+    $grandTotal = ($rentalTotal !== null && $driverTotal !== null) ? $rentalTotal + $driverTotal : null;
 @endphp
 
 <aside
@@ -29,14 +30,14 @@
     <div class="summary-line">
         <span>Pengambilan</span>
         <strong id="summary-pickup">
-            <span id="summary-pickup-date">{{ $startDate->translatedFormat('d M Y') }}</span><br>
+            <span id="summary-pickup-date">{{ $startDate ? $startDate->translatedFormat('d M Y') : '-' }}</span><br>
             <span id="summary-pickup-time">{{ $time }} WIB</span>
         </strong>
     </div>
     <div class="summary-line">
         <span>Pengembalian</span>
         <strong id="summary-return">
-            <span id="summary-return-date">{{ $endDate->translatedFormat('d M Y') }}</span><br>
+            <span id="summary-return-date">{{ $endDate ? $endDate->translatedFormat('d M Y') : '-' }}</span><br>
             <span id="summary-return-time">{{ $time }} WIB</span>
         </strong>
     </div>
@@ -48,16 +49,16 @@
     <hr class="rule">
 
     <div class="summary-line">
-        <span id="summary-rental-label">{{ $car->formatted_price }} &times; {{ $days }} hari</span>
-        <strong id="summary-rental-total">Rp{{ number_format($rentalTotal, 0, ',', '.') }}</strong>
+        <span id="summary-rental-label">{{ $car->formatted_price }} &times; {{ $days !== null ? $days : '-' }} hari</span>
+        <strong id="summary-rental-total">{{ $rentalTotal !== null ? 'Rp' . number_format($rentalTotal, 0, ',', '.') : '-' }}</strong>
     </div>
     <div class="summary-line">
-        <span id="summary-driver-label">Sopir {{ $driverRate ? '× ' . $days . ' hari' : '' }}</span>
-        <strong id="summary-driver-total">{{ $driverRate ? 'Rp' . number_format($driverTotal, 0, ',', '.') : 'Tidak dipilih' }}</strong>
+        <span id="summary-driver-label">Sopir {{ $driverRate ? '× ' . ($days !== null ? $days : '-') . ' hari' : '' }}</span>
+        <strong id="summary-driver-total">{{ $driverRate ? ($driverTotal !== null ? 'Rp' . number_format($driverTotal, 0, ',', '.') : '-') : 'Tidak dipilih' }}</strong>
     </div>
     <div class="summary-line summary-total">
         <span>Total sewa</span>
-        <strong id="summary-grand-total">Rp{{ number_format($grandTotal, 0, ',', '.') }}</strong>
+        <strong id="summary-grand-total">{{ $grandTotal !== null ? 'Rp' . number_format($grandTotal, 0, ',', '.') : '-' }}</strong>
     </div>
 
     <p class="tiny muted spaced">Tarif transparan. Bahan bakar, tol, parkir, dan opsi pengantaran di luar pool disesuaikan saat serah-terima.</p>

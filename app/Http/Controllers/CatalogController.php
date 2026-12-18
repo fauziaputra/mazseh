@@ -4,11 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\KatalogMobil;
 use App\Models\KategoriMobil;
+use App\Services\RentalDateRangeService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class CatalogController extends Controller
 {
+    public function __construct(public RentalDateRangeService $rentalDateRange) {}
+
     /**
      * Tampilkan katalog mobil dengan filter lengkap.
      */
@@ -22,8 +25,9 @@ class CatalogController extends Controller
             ->orderBy('kota')
             ->pluck('kota');
 
-        $start = $request->query('start', now()->addDay()->format('Y-m-d'));
-        $end = $request->query('end', now()->addDays(3)->format('Y-m-d'));
+        $dateRange = $this->rentalDateRange->resolveQueryRange($request);
+        $start = $dateRange['start'];
+        $end = $dateRange['end'];
 
         $query = KatalogMobil::with('kategori');
 
@@ -66,7 +70,7 @@ class CatalogController extends Controller
 
         $cars = $query->get();
 
-        return view('public.catalog.index', compact('categories', 'cities', 'cars', 'start', 'end'));
+        return view('public.catalog.index', compact('categories', 'cities', 'cars', 'start', 'end', 'dateRange'));
     }
 
     /**
@@ -78,9 +82,10 @@ class CatalogController extends Controller
             ->where('slug', $slug)
             ->firstOrFail();
 
-        $start = $request->query('start', now()->addDay()->format('Y-m-d'));
-        $end = $request->query('end', now()->addDays(3)->format('Y-m-d'));
+        $dateRange = $this->rentalDateRange->resolveQueryRange($request);
+        $start = $dateRange['start'];
+        $end = $dateRange['end'];
 
-        return view('public.catalog.show', compact('car', 'start', 'end'));
+        return view('public.catalog.show', compact('car', 'start', 'end', 'dateRange'));
     }
 }

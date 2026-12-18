@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\KatalogMobil;
 use App\Models\KategoriMobil;
+use App\Services\RentalDateRangeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -11,6 +12,8 @@ use Illuminate\View\View;
 
 class HomeController extends Controller
 {
+    public function __construct(public RentalDateRangeService $rentalDateRange) {}
+
     /**
      * Tampilkan halaman utama MAZSEH.
      */
@@ -37,8 +40,9 @@ class HomeController extends Controller
             ->orderBy('kota')
             ->pluck('kota');
         $heroSlides = $this->buildHeroSlides();
+        $dateRange = $this->rentalDateRange->resolveQueryRange($request);
 
-        return view('public.home', compact('categories', 'cars', 'cities', 'heroSlides'));
+        return view('public.home', compact('categories', 'cars', 'cities', 'heroSlides', 'dateRange'));
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\RentalDateRangeService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -82,9 +83,12 @@ class KatalogMobil extends Model
      */
     public function isAvailableForDates(string $start, string $end, ?int $excludeTransaksiId = null): bool
     {
-        if ($this->status_ketersediaan === 'maintenance') {
+        if ($this->status_ketersediaan === 'maintenance' || ! RentalDateRangeService::isValidRange($start, $end)) {
             return false;
         }
+
+        $start = trim($start);
+        $end = trim($end);
 
         $conflict = $this->transaksi()
             ->whereNotIn('status_pesanan', ['dibatalkan', 'selesai'])

@@ -1709,6 +1709,24 @@ textarea {
   border-color: var(--red);
 }
 
+form[data-rental-range] input[type=date]:is([aria-invalid="true"], :user-invalid) {
+  border-color: var(--red);
+  background-color: var(--red-soft);
+}
+
+.booking-console input[type=date]:is([aria-invalid="true"], :user-invalid) {
+  border: 0;
+  border-bottom: 2px solid var(--red);
+  border-radius: 4px 4px 0 0;
+  padding-inline: 6px;
+  background-color: var(--red-soft);
+}
+
+.booking-console-error {
+  grid-column: 1 / -1;
+  margin-top: -8px;
+}
+
 .stepper {
   display: flex;
   align-items: center;

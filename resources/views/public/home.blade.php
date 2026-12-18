@@ -85,7 +85,7 @@
         </section>
 
         <!-- Booking Console Form -->
-        <form action="{{ route('catalog.index') }}" method="GET">
+        <form action="{{ route('catalog.index') }}" method="GET" data-rental-range="1">
             <div class="booking-console is-compact">
                 {{-- Satu kota: tampil sebagai teks, bukan pilihan. Lebih dari satu kota: kembali jadi dropdown. --}}
                 @if($cities->count() > 1)
@@ -115,14 +115,34 @@
                         <div class="console-label">
                             <label for="home-start">Tanggal ambil</label>
                         </div>
-                        <input id="home-start" name="start" type="date" value="{{ request('start', now()->addDay()->format('Y-m-d')) }}" min="{{ now()->format('Y-m-d') }}" required>
+                        <input
+                            id="home-start"
+                            name="start"
+                            type="date"
+                            value="{{ $dateRange['start'] }}"
+                            min="{{ now()->format('Y-m-d') }}"
+                            data-error="home-date-error"
+                            @if($dateRange['start_error']) aria-invalid="true" aria-describedby="home-date-error" data-server-error="{{ $dateRange['start_error'] }}" @endif
+                            required
+                        >
                     </div>
                     <div>
                         <div class="console-label">
                             <label for="home-end">Tanggal kembali</label>
                         </div>
-                        <input id="home-end" name="end" type="date" value="{{ request('end', now()->addDays(3)->format('Y-m-d')) }}" min="{{ now()->addDay()->format('Y-m-d') }}" required>
+                        <input
+                            id="home-end"
+                            name="end"
+                            type="date"
+                            value="{{ $dateRange['end'] }}"
+                            min="{{ $dateRange['min_end'] }}"
+                            data-base-min="{{ now()->addDay()->format('Y-m-d') }}"
+                            data-error="home-date-error"
+                            @if($dateRange['end_error']) aria-invalid="true" aria-describedby="home-date-error" data-server-error="{{ $dateRange['end_error'] }}" @endif
+                            required
+                        >
                     </div>
+                    <p id="home-date-error" class="form-error booking-console-error" @if(! $dateRange['error']) hidden @endif>{{ $dateRange['error'] }}</p>
                 </div>
 
                 <button type="submit" class="btn btn-primary" style="gap:8px;">
@@ -177,7 +197,7 @@
 
             <div class="car-grid">
                 @forelse($cars as $car)
-                    <x-car-card :car="$car" />
+                    <x-car-card :car="$car" :start="$dateRange['start']" :end="$dateRange['end']" />
                 @empty
                     <div class="empty-state">
                         <x-icon name="search" />

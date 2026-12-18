@@ -38,7 +38,7 @@
                     <a href="{{ route('catalog.index') }}" class="text-link" style="min-height:auto;">Reset</a>
                 </div>
 
-                <form action="{{ route('catalog.index') }}" method="GET" id="catalog-filter-form">
+                <form action="{{ route('catalog.index') }}" method="GET" id="catalog-filter-form" data-rental-range="1">
                     <div class="filter-fields">
                         <div class="field">
                             <label for="filter-query">Cari mobil</label>
@@ -72,12 +72,33 @@
 
                         <div class="field">
                             <label for="filter-start">Tanggal ambil</label>
-                            <input id="filter-start" name="start" type="date" value="{{ $start }}" min="{{ now()->format('Y-m-d') }}" required>
+                            <input
+                                id="filter-start"
+                                name="start"
+                                type="date"
+                                value="{{ $start }}"
+                                min="{{ now()->format('Y-m-d') }}"
+                                data-error="filter-start-error"
+                                @if($dateRange['start_error']) aria-invalid="true" aria-describedby="filter-start-error" data-server-error="{{ $dateRange['start_error'] }}" @endif
+                                required
+                            >
+                            <p id="filter-start-error" class="form-error" @if(! $dateRange['start_error']) hidden @endif>{{ $dateRange['start_error'] }}</p>
                         </div>
 
                         <div class="field">
                             <label for="filter-end">Tanggal kembali</label>
-                            <input id="filter-end" name="end" type="date" value="{{ $end }}" min="{{ now()->addDay()->format('Y-m-d') }}" required>
+                            <input
+                                id="filter-end"
+                                name="end"
+                                type="date"
+                                value="{{ $end }}"
+                                min="{{ $dateRange['min_end'] }}"
+                                data-base-min="{{ now()->addDay()->format('Y-m-d') }}"
+                                data-error="filter-end-error"
+                                @if($dateRange['end_error']) aria-invalid="true" aria-describedby="filter-end-error" data-server-error="{{ $dateRange['end_error'] }}" @endif
+                                required
+                            >
+                            <p id="filter-end-error" class="form-error" @if(! $dateRange['end_error']) hidden @endif>{{ $dateRange['end_error'] }}</p>
                         </div>
 
                         <div class="field">
@@ -106,15 +127,28 @@
 
             <!-- Car Grid & Toolbar -->
             <div>
+                @if(! $dateRange['is_valid'])
+                    <div class="notice error" role="alert" style="margin-bottom:20px;">
+                        <x-icon name="info" />
+                        <span>{{ $dateRange['error'] }}</span>
+                    </div>
+                @endif
+
                 <div class="catalog-toolbar">
                     <span>
                         <strong>{{ $cars->count() }} mobil</strong> <span class="muted">ditemukan</span><br>
-                        <small class="muted">{{ \Carbon\Carbon::parse($start)->translatedFormat('d M Y') }} &ndash; {{ \Carbon\Carbon::parse($end)->translatedFormat('d M Y') }}</small>
+                        @if($dateRange['is_valid'])
+                            <small class="muted">{{ \Carbon\Carbon::parse($start)->translatedFormat('d M Y') }} &ndash; {{ \Carbon\Carbon::parse($end)->translatedFormat('d M Y') }}</small>
+                        @else
+                            <small class="form-error">Rentang tanggal belum valid</small>
+                        @endif
                     </span>
 
                     <form id="sort-form" action="{{ route('catalog.index') }}" method="GET" style="display:inline-flex;">
                         @foreach(request()->except('sort') as $key => $val)
-                            <input type="hidden" name="{{ $key }}" value="{{ $val }}">
+                            @if(is_scalar($val))
+                                <input type="hidden" name="{{ $key }}" value="{{ $val }}">
+                            @endif
                         @endforeach
                         <select aria-label="Urutkan mobil" name="sort" onchange="this.form.requestSubmit()">
                             <option value="Pilihan MAZSEH" {{ request('sort') === 'Pilihan MAZSEH' ? 'selected' : '' }}>Pilihan MAZSEH</option>

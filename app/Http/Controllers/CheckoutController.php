@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Notifications\DocumentReuploadRequestedNotification;
 use App\Notifications\DocumentVerificationStatusNotification;
 use App\Services\DocumentSecurityService;
+use App\Services\RentalDateRangeService;
 use App\Services\ReverseGeocodingService;
 use App\Services\TransaksiService;
 use Illuminate\Http\JsonResponse;
@@ -22,6 +23,7 @@ class CheckoutController extends Controller
         public TransaksiService $transaksiService,
         public DocumentSecurityService $documentSecurity,
         public ReverseGeocodingService $reverseGeocoding,
+        public RentalDateRangeService $rentalDateRange,
     ) {}
 
     /**
@@ -66,8 +68,15 @@ class CheckoutController extends Controller
             ->where('slug', $slug)
             ->firstOrFail();
 
-        $start = $request->query('start', now()->addDay()->format('Y-m-d'));
-        $end = $request->query('end', now()->addDays(3)->format('Y-m-d'));
+        $dateRange = $this->rentalDateRange->resolveQueryRange($request);
+        $start = $dateRange['start'];
+        $end = $dateRange['end'];
+
+        if (! $dateRange['is_valid']) {
+            return redirect()
+                ->route('catalog.show', ['slug' => $car->slug, ...$this->rentalDateRange->preservedQueryParams($request)])
+                ->with('error', $dateRange['error']);
+        }
 
         if (! $car->isAvailableForDates($start, $end)) {
             return redirect()->route('catalog.show', ['slug' => $car->slug, 'start' => $start, 'end' => $end])
@@ -107,6 +116,13 @@ class CheckoutController extends Controller
             'versi' => ['nullable', 'integer', 'min:0'],
             'file_ktp' => ['nullable', 'file', 'image', 'mimetypes:image/jpeg,image/png,image/webp', 'max:3072'],
             'file_sim' => ['nullable', 'file', 'image', 'mimetypes:image/jpeg,image/png,image/webp', 'max:3072'],
+        ], [
+            'start.required' => RentalDateRangeService::ERROR_START_REQUIRED,
+            'start.date' => RentalDateRangeService::ERROR_START_INVALID,
+            'start.after_or_equal' => RentalDateRangeService::ERROR_START_PAST,
+            'end.required' => RentalDateRangeService::ERROR_END_REQUIRED,
+            'end.date' => RentalDateRangeService::ERROR_END_INVALID,
+            'end.after' => RentalDateRangeService::ERROR_END_NOT_AFTER_START,
         ]);
 
         if (! $car->isAvailableForDates($validated['start'], $validated['end'])) {

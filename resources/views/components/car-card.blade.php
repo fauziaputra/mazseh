@@ -1,33 +1,48 @@
 @props(['car', 'start' => null, 'end' => null])
 
 @php
-    $start = $start ?? request('start', now()->addDay()->format('Y-m-d'));
-    $end = $end ?? request('end', now()->addDays(3)->format('Y-m-d'));
-    $isAvailable = $car->isAvailableForDates($start, $end);
+    $start = $start ?? request()->query->all()['start'] ?? now()->addDay()->format('Y-m-d');
+    $end = $end ?? request()->query->all()['end'] ?? now()->addDays(3)->format('Y-m-d');
+    $start = is_string($start) ? trim($start) : '';
+    $end = is_string($end) ? trim($end) : '';
+    $startDate = \App\Services\RentalDateRangeService::parseStrictDate($start);
+    $endDate = \App\Services\RentalDateRangeService::parseStrictDate($end);
+    $isValidRange = $startDate !== null
+        && $endDate !== null
+        && $startDate->greaterThanOrEqualTo(now()->startOfDay())
+        && $endDate->greaterThan($startDate);
     $isMaintenance = $car->status_ketersediaan === 'maintenance';
+    $isAvailable = $isValidRange && $car->isAvailableForDates($start, $end);
+    $detailParams = ['slug' => $car->slug];
+    if ($start !== '') {
+        $detailParams['start'] = $start;
+    }
+    if ($end !== '') {
+        $detailParams['end'] = $end;
+    }
+    $detailUrl = route('catalog.show', $detailParams);
 @endphp
 
 <article class="car-card">
-    <a class="car-media" href="{{ route('catalog.show', ['slug' => $car->slug, 'start' => $start, 'end' => $end]) }}" aria-label="Lihat {{ $car->merk_model }}">
+    <a class="car-media" href="{{ $detailUrl }}" aria-label="Lihat {{ $car->merk_model }}">
         <span class="car-tag">{{ $car->kategori->nama_kategori ?? 'Armada' }}</span>
         <img src="{{ asset($car->foto_mobil ?? 'assets/avanza.webp') }}" width="600" height="400" alt="{{ $car->merk_model }}" loading="lazy">
     </a>
     <div class="car-body">
         <div class="car-heading">
             <h3>{{ $car->merk_model }}</h3>
-            <span class="availability" @if($isMaintenance) style="color:var(--amber)" @elseif(!$isAvailable) style="color:var(--blue)" @endif>
-                @if($isAvailable && !$isMaintenance)
-                    <x-icon name="check" />
-                    <span>Tersedia</span>
-                @elseif($isMaintenance)
+            <span class="availability" @if($isMaintenance) style="color:var(--amber)" @elseif(! $isValidRange) style="color:var(--red)" @elseif(! $isAvailable) style="color:var(--blue)" @endif>
+                @if($isMaintenance)
                     <x-icon name="wrench" />
                     <span>Perawatan</span>
+                @elseif(! $isValidRange)
+                    <x-icon name="info" />
+                    <span>Tanggal tidak valid</span>
+                @elseif($isAvailable)
+                    <x-icon name="check" />
+                    <span>Tersedia</span>
                 @else
                     <x-icon name="clock" />
-                    @php
-                        $startDate = \Carbon\Carbon::parse($start);
-                        $endDate = \Carbon\Carbon::parse($end);
-                    @endphp
                     <span>Penuh {{ $startDate->translatedFormat($startDate->isSameMonth($endDate) ? 'j' : 'j M') }}&ndash;{{ $endDate->translatedFormat('j M') }}</span>
                 @endif
             </span>
@@ -45,7 +60,7 @@
                 <span class="price-label">Mulai dari</span>
                 <span class="price">{{ $car->formatted_price }}<small> /hari</small></span>
             </div>
-            <a href="{{ route('catalog.show', ['slug' => $car->slug, 'start' => $start, 'end' => $end]) }}" class="btn btn-outline">
+            <a href="{{ $detailUrl }}" class="btn btn-outline">
                 <span>Lihat Mobil</span>
                 <x-icon name="arrow" />
             </a>

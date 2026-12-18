@@ -19,7 +19,7 @@
         </div>
     @endif
 
-    <form action="{{ route('kasir.transaksi.store') }}" method="POST" enctype="multipart/form-data" class="two-col">
+    <form id="walkin-form" action="{{ route('kasir.transaksi.store') }}" method="POST" enctype="multipart/form-data" class="two-col" data-rental-range="1">
         @csrf
         <input type="hidden" id="versi" name="versi" value="{{ old('versi') }}">
 
@@ -137,14 +137,37 @@
 
                     <div class="field">
                         <label for="start">Tanggal Mulai *</label>
-                        <input id="start" name="start" type="date" min="{{ now()->format('Y-m-d') }}" required value="{{ old('start', now()->format('Y-m-d')) }}">
-                        @error('start')<p class="form-error">{{ $message }}</p>@enderror
+                        <input
+                            id="start"
+                            name="start"
+                            type="date"
+                            min="{{ now()->format('Y-m-d') }}"
+                            data-error="walkin-start-error"
+                            data-min-error="Tanggal mulai sewa minimal hari ini."
+                            data-required-error="Tanggal mulai sewa wajib diisi."
+                            required
+                            value="{{ old('start', now()->format('Y-m-d')) }}"
+                            @error('start') aria-invalid="true" aria-describedby="walkin-start-error" data-server-error="{{ $message }}" @enderror
+                        >
+                        <p id="walkin-start-error" class="form-error" @unless($errors->has('start')) hidden @endunless>@error('start'){{ $message }}@enderror</p>
                     </div>
 
                     <div class="field">
                         <label for="end">Tanggal Selesai *</label>
-                        <input id="end" name="end" type="date" min="{{ now()->addDay()->format('Y-m-d') }}" required value="{{ old('end', now()->addDays(2)->format('Y-m-d')) }}">
-                        @error('end')<p class="form-error">{{ $message }}</p>@enderror
+                        <input
+                            id="end"
+                            name="end"
+                            type="date"
+                            min="{{ \App\Services\RentalDateRangeService::minEndDate(old('start', now()->format('Y-m-d'))) }}"
+                            data-base-min="{{ now()->addDay()->format('Y-m-d') }}"
+                            data-error="walkin-end-error"
+                            data-range-error="Tanggal selesai sewa harus setelah tanggal mulai."
+                            data-required-error="Tanggal selesai sewa wajib diisi."
+                            required
+                            value="{{ old('end', now()->addDays(2)->format('Y-m-d')) }}"
+                            @error('end') aria-invalid="true" aria-describedby="walkin-end-error" data-server-error="{{ $message }}" @enderror
+                        >
+                        <p id="walkin-end-error" class="form-error" @unless($errors->has('end')) hidden @endunless>@error('end'){{ $message }}@enderror</p>
                     </div>
 
                     <div class="field">

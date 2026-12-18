@@ -29,7 +29,7 @@
 
         <div class="two-col section-small">
             <div class="panel">
-                <form id="checkout-form" action="{{ route('checkout.store', $car->slug) }}" method="POST" enctype="multipart/form-data">
+                <form id="checkout-form" action="{{ route('checkout.store', $car->slug) }}" method="POST" enctype="multipart/form-data" data-rental-range="1">
                     @csrf
 
                     <div id="checkout-step-error" class="notice error" role="alert" hidden style="margin-bottom:20px;">
@@ -45,11 +45,32 @@
                         <div class="form-grid spaced">
                             <div class="field">
                                 <label for="start">Tanggal ambil *</label>
-                                <input id="start" name="start" type="date" value="{{ old('start', $start) }}" min="{{ now()->format('Y-m-d') }}" required>
+                                <input
+                                    id="start"
+                                    name="start"
+                                    type="date"
+                                    value="{{ old('start', $start) }}"
+                                    min="{{ now()->format('Y-m-d') }}"
+                                    data-error="checkout-start-error"
+                                    @error('start') aria-invalid="true" aria-describedby="checkout-start-error" data-server-error="{{ $message }}" @enderror
+                                    required
+                                >
+                                <p id="checkout-start-error" class="form-error" @unless($errors->has('start')) hidden @endunless>@error('start'){{ $message }}@enderror</p>
                             </div>
                             <div class="field">
                                 <label for="end">Tanggal kembali *</label>
-                                <input id="end" name="end" type="date" value="{{ old('end', $end) }}" min="{{ now()->addDay()->format('Y-m-d') }}" required>
+                                <input
+                                    id="end"
+                                    name="end"
+                                    type="date"
+                                    value="{{ old('end', $end) }}"
+                                    min="{{ \App\Services\RentalDateRangeService::minEndDate(old('start', $start)) }}"
+                                    data-base-min="{{ now()->addDay()->format('Y-m-d') }}"
+                                    data-error="checkout-end-error"
+                                    @error('end') aria-invalid="true" aria-describedby="checkout-end-error" data-server-error="{{ $message }}" @enderror
+                                    required
+                                >
+                                <p id="checkout-end-error" class="form-error" @unless($errors->has('end')) hidden @endunless>@error('end'){{ $message }}@enderror</p>
                             </div>
                             <div class="field">
                                 <label for="waktu_ambil">Jam serah-terima *</label>
@@ -357,30 +378,48 @@
                         const label = getFieldLabel(field);
                         const hint = field.type === 'file'
                             ? 'Mohon unggah berkas "' + label + '" terlebih dahulu sebelum melanjutkan.'
-                            : 'Mohon lengkapi "' + label + '" dengan benar sebelum melanjutkan.';
+                            : (field.validity.customError && field.validationMessage
+                                ? field.validationMessage
+                                : 'Mohon lengkapi "' + label + '" dengan benar sebelum melanjutkan.');
                         showStepError(hint);
                         field.focus();
                         field.reportValidity();
                         return false;
                     }
-                    field.removeAttribute('aria-invalid');
+                    if (field.id === 'start' || field.id === 'end') {
+                        field.setAttribute('aria-invalid', 'false');
+                    } else {
+                        field.removeAttribute('aria-invalid');
+                    }
                 }
                 return true;
             }
 
-            form.addEventListener('input', function (event) {
-                const target = event.target;
-                if (target instanceof HTMLElement && target.hasAttribute('aria-invalid') && typeof target.checkValidity === 'function' && target.checkValidity()) {
+            function syncStepErrorAfterEdit(target) {
+                if (!(target instanceof HTMLElement)) return;
+                if (target.id === 'start' || target.id === 'end') {
+                    if (!steps[0].panel.querySelector('[aria-invalid="true"]')) {
+                        hideStepError();
+                    }
+                    return;
+                }
+                if (target.hasAttribute('aria-invalid') && 'validity' in target && target.validity.valid) {
                     target.removeAttribute('aria-invalid');
                     hideStepError();
                 }
+            }
+
+            form.addEventListener('input', function (event) {
+                syncStepErrorAfterEdit(event.target);
             });
             form.addEventListener('change', function (event) {
-                const target = event.target;
-                if (target instanceof HTMLElement && target.hasAttribute('aria-invalid') && typeof target.checkValidity === 'function' && target.checkValidity()) {
-                    target.removeAttribute('aria-invalid');
+                syncStepErrorAfterEdit(event.target);
+            });
+            form.addEventListener('date-range:change', function (event) {
+                if (event.detail?.valid && !steps[0].panel.querySelector('[aria-invalid="true"]')) {
                     hideStepError();
                 }
+                updateBookingSummary();
             });
 
             // Jika submit terhambat field tidak valid di langkah yang sedang tersembunyi, buka langkah tsb dan fokuskan field-nya
@@ -482,49 +521,6 @@
                 return Math.round((endUtc - startUtc) / 86400000);
             }
 
-            function nextDayIso(dateStr) {
-                if (!dateStr) {
-                    return '';
-                }
-                if (typeof Temporal !== 'undefined' && Temporal.PlainDate) {
-                    try {
-                        return Temporal.PlainDate.from(dateStr).add({ days: 1 }).toString();
-                    } catch (_) {
-                        return '';
-                    }
-                }
-                const parts = parseIsoParts(dateStr);
-                if (!parts) {
-                    return '';
-                }
-                const next = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + 1));
-                const year = next.getUTCFullYear();
-                const month = String(next.getUTCMonth() + 1).padStart(2, '0');
-                const day = String(next.getUTCDate()).padStart(2, '0');
-                return year + '-' + month + '-' + day;
-            }
-
-            function comparePlainDates(firstStr, secondStr) {
-                if (typeof Temporal !== 'undefined' && Temporal.PlainDate) {
-                    try {
-                        return Temporal.PlainDate.compare(
-                            Temporal.PlainDate.from(firstStr),
-                            Temporal.PlainDate.from(secondStr)
-                        );
-                    } catch (_) {
-                        return null;
-                    }
-                }
-                const firstParts = parseIsoParts(firstStr);
-                const secondParts = parseIsoParts(secondStr);
-                if (!firstParts || !secondParts) {
-                    return null;
-                }
-                const firstUtc = Date.UTC(firstParts[0], firstParts[1] - 1, firstParts[2]);
-                const secondUtc = Date.UTC(secondParts[0], secondParts[1] - 1, secondParts[2]);
-                return firstUtc === secondUtc ? 0 : (firstUtc < secondUtc ? -1 : 1);
-            }
-
             function formatShortDate(iso) {
                 if (!iso) {
                     return '-';
@@ -563,31 +559,23 @@
                 const dailyRate = Number(summaryAside?.dataset.dailyRate || 0);
                 const driverFee = Number(summaryAside?.dataset.driverFee || 200000);
                 const startIso = startInput ? startInput.value : '';
-
-                if (startInput && endInput && startIso) {
-                    const minEnd = nextDayIso(startIso);
-                    if (minEnd) {
-                        endInput.min = minEnd;
-                        const cmp = endInput.value ? comparePlainDates(endInput.value, startIso) : null;
-                        if (!endInput.value || (cmp !== null && cmp <= 0)) {
-                            endInput.value = minEnd;
-                        }
-                    }
-                }
-
                 const endIso = endInput ? endInput.value : '';
                 const rawDays = diffPlainDays(startIso, endIso);
-                const days = rawDays !== null && rawDays >= 1 ? rawDays : 1;
+                const isValidRange = rawDays !== null && rawDays >= 1
+                    && (!startInput || startInput.validity.valid)
+                    && (!endInput || endInput.validity.valid);
+                const days = isValidRange ? rawDays : null;
                 const timeText = formatPickupTime(timeInput ? timeInput.value : '09:00');
                 const isWithDriver = Boolean(driverSelect && driverSelect.value === 'Dengan sopir');
-                const rentalTotal = dailyRate * days;
-                const driverTotal = isWithDriver ? driverFee * days : 0;
-                const grandTotal = rentalTotal + driverTotal;
+                const rentalTotal = days !== null ? dailyRate * days : null;
+                const driverTotal = days !== null ? (isWithDriver ? driverFee * days : 0) : null;
+                const grandTotal = (rentalTotal !== null && driverTotal !== null) ? rentalTotal + driverTotal : null;
 
                 return {
                     startIso,
                     endIso,
                     timeText,
+                    isValidRange,
                     days,
                     dailyRate,
                     rentalTotal,
@@ -599,15 +587,16 @@
 
             function updateBookingSummary() {
                 const pricing = computeRentalPricing();
+                const dayLabel = pricing.days !== null ? String(pricing.days) : '-';
                 if (summaryPickupDate) summaryPickupDate.textContent = formatShortDate(pricing.startIso);
                 if (summaryPickupTime) summaryPickupTime.textContent = pricing.timeText + ' WIB';
                 if (summaryReturnDate) summaryReturnDate.textContent = formatShortDate(pricing.endIso);
                 if (summaryReturnTime) summaryReturnTime.textContent = pricing.timeText + ' WIB';
-                if (summaryRentalLabel) summaryRentalLabel.textContent = formatRupiah(pricing.dailyRate) + ' × ' + pricing.days + ' hari';
-                if (summaryRentalTotal) summaryRentalTotal.textContent = formatRupiah(pricing.rentalTotal);
-                if (summaryDriverLabel) summaryDriverLabel.textContent = pricing.isWithDriver ? 'Sopir × ' + pricing.days + ' hari' : 'Sopir';
-                if (summaryDriverTotal) summaryDriverTotal.textContent = pricing.isWithDriver ? formatRupiah(pricing.driverTotal) : 'Tidak dipilih';
-                if (summaryGrandTotal) summaryGrandTotal.textContent = formatRupiah(pricing.grandTotal);
+                if (summaryRentalLabel) summaryRentalLabel.textContent = formatRupiah(pricing.dailyRate) + ' × ' + dayLabel + ' hari';
+                if (summaryRentalTotal) summaryRentalTotal.textContent = pricing.rentalTotal !== null ? formatRupiah(pricing.rentalTotal) : '-';
+                if (summaryDriverLabel) summaryDriverLabel.textContent = pricing.isWithDriver ? 'Sopir × ' + dayLabel + ' hari' : 'Sopir';
+                if (summaryDriverTotal) summaryDriverTotal.textContent = pricing.isWithDriver ? (pricing.driverTotal !== null ? formatRupiah(pricing.driverTotal) : '-') : 'Tidak dipilih';
+                if (summaryGrandTotal) summaryGrandTotal.textContent = pricing.grandTotal !== null ? formatRupiah(pricing.grandTotal) : '-';
                 return pricing;
             }
 
@@ -874,10 +863,10 @@
                 }
                 const pricing = updateBookingSummary();
                 if (confSchedule) {
-                    confSchedule.textContent = formatShortDate(pricing.startIso) + ' – ' + formatShortDate(pricing.endIso) + ' (' + pricing.days + ' hari, ' + pricing.timeText + ' WIB)';
+                    confSchedule.textContent = formatShortDate(pricing.startIso) + ' – ' + formatShortDate(pricing.endIso) + ' (' + (pricing.days ?? '-') + ' hari, ' + pricing.timeText + ' WIB)';
                 }
                 if (confTotal) {
-                    confTotal.textContent = formatRupiah(pricing.grandTotal);
+                    confTotal.textContent = pricing.grandTotal !== null ? formatRupiah(pricing.grandTotal) : '-';
                 }
                 showStep(3, true);
             });
