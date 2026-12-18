@@ -66,10 +66,6 @@
                     <span>Nomor referensi</span>
                     <strong>{{ $payment->referensi_pembayaran ?? '-' }}</strong>
                 </div>
-                <div class="summary-line">
-                    <span>Nominal tagihan</span>
-                    <strong>{{ $order->formatted_total }}</strong>
-                </div>
 
                 @if($payment->catatan_kasir)
                     <div class="notice {{ $payment->isRejected() ? 'error' : '' }} spaced">

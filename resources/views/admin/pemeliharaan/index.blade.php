@@ -75,29 +75,43 @@
                                 </td>
                                 <td class="text-right"><strong>{{ $item->formatted_cost }}</strong></td>
                                 <td>
-                                    @if(! $item->isCompleted())
-                                        <span class="badge amber" style="margin-bottom:8px;">Sedang Diservis</span>
-                                        <form action="{{ route('admin.pemeliharaan.complete', $item->id_pemeliharaan) }}" method="POST" class="od-stack" style="--od-gap:6px; min-width:220px;" aria-label="Tandai selesai servis {{ $item->jenis_perawatan }}">
-                                            @csrf
-                                            @method('PUT')
-                                            <label for="selesai-tgl-{{ $item->id_pemeliharaan }}" class="sr-only">Tanggal selesai</label>
-                                            <input id="selesai-tgl-{{ $item->id_pemeliharaan }}" name="tanggal_selesai" type="date" required value="{{ now()->format('Y-m-d') }}" style="min-height:36px; padding:6px 10px; font-size:12px;">
-                                            <label for="selesai-biaya-{{ $item->id_pemeliharaan }}" class="sr-only">Total biaya akhir</label>
-                                            <input id="selesai-biaya-{{ $item->id_pemeliharaan }}" name="total_biaya" type="number" min="0" step="1000" value="{{ (int) $item->total_biaya }}" placeholder="Biaya akhir (opsional)" style="min-height:36px; padding:6px 10px; font-size:12px;">
-                                            <label for="selesai-ket-{{ $item->id_pemeliharaan }}" class="sr-only">Keterangan bengkel</label>
-                                            <input id="selesai-ket-{{ $item->id_pemeliharaan }}" name="keterangan_bengkel" type="text" maxlength="1000" value="{{ $item->keterangan_bengkel }}" placeholder="Catatan bengkel (opsional)" style="min-height:36px; padding:6px 10px; font-size:12px;">
-                                            <button type="submit" class="btn btn-primary btn-small">Tandai Selesai</button>
-                                        </form>
-                                    @else
-                                        <span class="badge green">Selesai</span>
-                                    @endif
+                                    <div class="maint-actions">
+                                        @if(! $item->isCompleted())
+                                            <span class="badge amber">Sedang Diservis</span>
+                                            <form id="selesai-{{ $item->id_pemeliharaan }}" action="{{ route('admin.pemeliharaan.complete', $item->id_pemeliharaan) }}" method="POST" class="maint-complete" aria-label="Tandai selesai servis {{ $item->jenis_perawatan }}">
+                                                @csrf
+                                                @method('PUT')
+                                                <div class="maint-complete-fields">
+                                                    <label>
+                                                        <span>Tgl selesai</span>
+                                                        <input name="tanggal_selesai" type="date" required value="{{ now()->format('Y-m-d') }}">
+                                                    </label>
+                                                    <label>
+                                                        <span>Biaya akhir (Rp)</span>
+                                                        <input name="total_biaya" type="number" min="0" step="1000" value="{{ (int) $item->total_biaya }}">
+                                                    </label>
+                                                </div>
+                                            </form>
+                                        @else
+                                            <span class="badge green">Selesai</span>
+                                        @endif
 
-                                    <form action="{{ route('admin.pemeliharaan.destroy', $item->id_pemeliharaan) }}" method="POST" data-confirm="Hapus catatan pemeliharaan ini? Tindakan ini tidak dapat dibatalkan." style="margin-top:8px;" aria-label="Hapus catatan pemeliharaan {{ $item->jenis_perawatan }}">
+                                        <div class="maint-buttons">
+                                            @if(! $item->isCompleted())
+                                                <button type="submit" form="selesai-{{ $item->id_pemeliharaan }}" class="btn btn-primary btn-small">
+                                                    <x-icon name="check" />
+                                                    <span>Tandai Selesai</span>
+                                                </button>
+                                            @endif
+                                            <button type="submit" form="hapus-{{ $item->id_pemeliharaan }}" class="btn btn-outline btn-small btn-icon" style="color:var(--red);" aria-label="Hapus catatan pemeliharaan ini" title="Hapus catatan pemeliharaan ini">
+                                                <x-icon name="trash" />
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <form id="hapus-{{ $item->id_pemeliharaan }}" action="{{ route('admin.pemeliharaan.destroy', $item->id_pemeliharaan) }}" method="POST" data-confirm="Hapus catatan pemeliharaan ini? Tindakan ini tidak dapat dibatalkan." hidden>
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="btn btn-outline btn-small btn-icon" style="color:var(--red);" aria-label="Hapus catatan pemeliharaan ini" title="Hapus catatan pemeliharaan ini">
-                                            <x-icon name="trash" />
-                                        </button>
                                     </form>
                                 </td>
                             </tr>

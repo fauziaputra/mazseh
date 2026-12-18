@@ -114,32 +114,43 @@
                                 @endif
                             </td>
                             <td>
-                                <div class="od-stack" style="--od-gap:10px; min-width:220px;">
-                                    @if($item->hasStoredFiles())
-                                        <form action="{{ route('kasir.dokumen.verify', $item->id_dokumen) }}" method="POST" class="od-stack" style="--od-gap:6px;" aria-label="Verifikasi dokumen {{ $item->user->name ?? '#' . $item->id_dokumen }}">
-                                            @csrf
-                                            <label for="catatan-dokumen-{{ $item->id_dokumen }}" class="sr-only">Catatan verifikasi dokumen</label>
-                                            <input id="catatan-dokumen-{{ $item->id_dokumen }}" type="text" name="catatan_verifikasi" maxlength="500" value="{{ $item->catatan_verifikasi }}" placeholder="Catatan (wajib jika ditolak)" style="min-height:36px; padding:6px 10px; font-size:12px;">
-                                            <div class="inline-actions">
-                                                <button type="submit" name="status_verifikasi" value="disetujui" class="btn btn-primary btn-small">Setujui</button>
-                                                <button type="submit" name="status_verifikasi" value="ditolak" class="btn btn-outline btn-small" style="color:var(--red);">Tolak</button>
-                                            </div>
-                                        </form>
-                                    @endif
-
-                                    @if($item->status_verifikasi === 'disetujui')
-                                        <form action="{{ route('kasir.dokumen.request-reupload', $item->id_dokumen) }}" method="POST" class="od-stack" style="--od-gap:6px;" aria-label="Minta upload ulang dokumen {{ $item->user->name ?? '#' . $item->id_dokumen }}">
-                                            @csrf
-                                            <label for="alasan-reupload-{{ $item->id_dokumen }}" class="sr-only">Alasan permintaan upload ulang dokumen</label>
-                                            <input id="alasan-reupload-{{ $item->id_dokumen }}" type="text" name="catatan_verifikasi" maxlength="500" required placeholder="Alasan minta upload ulang" style="min-height:36px; padding:6px 10px; font-size:12px;">
-                                            <div class="inline-actions">
-                                                <button type="submit" class="btn btn-outline btn-small">Minta Upload Ulang</button>
-                                            </div>
-                                        </form>
-                                    @elseif(! $item->hasStoredFiles())
-                                        <span class="tiny muted">Menunggu pelanggan mengunggah berkas</span>
-                                    @endif
-                                </div>
+                                @if($item->status_verifikasi === 'disetujui')
+                                    <form action="{{ route('kasir.dokumen.request-reupload', $item->id_dokumen) }}" method="POST" class="inline-process-form" aria-label="Minta upload ulang dokumen {{ $item->user->name ?? '#' . $item->id_dokumen }}">
+                                        @csrf
+                                        <div class="inline-form-fields">
+                                            <label class="full">
+                                                <span>Alasan minta upload ulang</span>
+                                                <input type="text" name="catatan_verifikasi" maxlength="500" required>
+                                            </label>
+                                        </div>
+                                        <button type="submit" class="btn btn-outline btn-small wfull">
+                                            <x-icon name="refund" />
+                                            <span>Minta Upload Ulang</span>
+                                        </button>
+                                    </form>
+                                @elseif($item->hasStoredFiles())
+                                    <form action="{{ route('kasir.dokumen.verify', $item->id_dokumen) }}" method="POST" class="inline-process-form" aria-label="Verifikasi dokumen {{ $item->user->name ?? '#' . $item->id_dokumen }}">
+                                        @csrf
+                                        <div class="inline-form-fields">
+                                            <label class="full">
+                                                <span>Catatan (wajib jika ditolak)</span>
+                                                <input type="text" name="catatan_verifikasi" maxlength="500" value="{{ $item->catatan_verifikasi }}">
+                                            </label>
+                                        </div>
+                                        <div class="maint-buttons">
+                                            <button type="submit" name="status_verifikasi" value="disetujui" class="btn btn-primary btn-small">
+                                                <x-icon name="check" />
+                                                <span>Setujui</span>
+                                            </button>
+                                            <button type="submit" name="status_verifikasi" value="ditolak" class="btn btn-outline btn-small" style="color:var(--red);">
+                                                <x-icon name="close" />
+                                                <span>Tolak</span>
+                                            </button>
+                                        </div>
+                                    </form>
+                                @else
+                                    <span class="tiny muted">Menunggu pelanggan mengunggah berkas</span>
+                                @endif
                             </td>
                         </tr>
                     @empty

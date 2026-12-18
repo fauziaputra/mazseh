@@ -24,7 +24,7 @@
         @method('PUT')
 
         <section class="panel">
-            <h2 class="panel-title" style="font-size:20px;">Informasi Akun</h2>
+            <h2 class="form-section-title">Informasi Akun</h2>
             <div class="form-grid">
                 <div class="field full">
                     <label for="name">Nama Lengkap <span aria-hidden="true">*</span></label>
@@ -44,24 +44,12 @@
                         @endforeach
                     </select>
                 </div>
+            </div>
 
-                <div class="field">
-                    <label for="password">Kata Sandi Baru (opsional)</label>
-                    <div class="password-field">
-                        <input id="password" name="password" type="password" minlength="8" autocomplete="new-password" aria-describedby="edit-password-hint" @error('password') aria-invalid="true" @enderror>
-                        <x-password-toggle for="password" />
-                    </div>
-                    <span id="edit-password-hint" class="hint">Biarkan kosong bila tidak ingin mengganti kata sandi.</span>
-                </div>
+            <hr class="rule">
 
-                <div class="field">
-                    <label for="password_confirmation">Konfirmasi Kata Sandi Baru</label>
-                    <div class="password-field">
-                        <input id="password_confirmation" name="password_confirmation" type="password" minlength="8" autocomplete="new-password">
-                        <x-password-toggle for="password_confirmation" />
-                    </div>
-                </div>
-
+            <h2 class="form-section-title">Kontak &amp; Alamat</h2>
+            <div class="form-grid">
                 <div class="field">
                     <label for="phone">Nomor Telepon</label>
                     <input id="phone" name="phone" type="tel" maxlength="30" autocomplete="tel" value="{{ old('phone', $user->phone) }}">
@@ -82,22 +70,70 @@
                     <textarea id="address" name="address" rows="3" maxlength="500" autocomplete="street-address">{{ old('address', $user->address) }}</textarea>
                 </div>
             </div>
+
+            <hr class="rule">
+
+            <h2 class="form-section-title">Ganti Kata Sandi</h2>
+            <p id="edit-password-hint" class="form-section-hint">Opsional. Biarkan kosong bila tidak ingin mengganti kata sandi.</p>
+            <div class="form-grid">
+                <div class="field">
+                    <label for="password">Kata Sandi Baru</label>
+                    <div class="password-field">
+                        <input id="password" name="password" type="password" minlength="8" autocomplete="new-password" aria-describedby="edit-password-hint" @error('password') aria-invalid="true" @enderror>
+                        <x-password-toggle for="password" />
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label for="password_confirmation">Konfirmasi Kata Sandi Baru</label>
+                    <div class="password-field">
+                        <input id="password_confirmation" name="password_confirmation" type="password" minlength="8" autocomplete="new-password">
+                        <x-password-toggle for="password_confirmation" />
+                    </div>
+                </div>
+            </div>
         </section>
 
         <aside class="panel sticky-panel">
-            <h3>Status Dokumen</h3>
-            @if($user->dokumenPelanggan)
-                <p class="spaced">
-                    <span class="badge {{ $user->dokumenPelanggan->status_badge_class }}">{{ $user->dokumenPelanggan->status_label }}</span>
-                </p>
-                @if($user->dokumenPelanggan->catatan_verifikasi)
-                    <p class="tiny muted">{{ $user->dokumenPelanggan->catatan_verifikasi }}</p>
-                @endif
-            @else
-                <p class="small muted spaced">Pengguna belum mengunggah KTP/SIM.</p>
-            @endif
+            <div class="user-cell">
+                <span class="avatar">{{ $user->initials }}</span>
+                <div>
+                    <strong>{{ $user->name }}</strong>
+                    <small class="muted" style="display:block;">{{ $user->email }}</small>
+                </div>
+            </div>
 
-            <button type="submit" class="btn btn-primary wfull" style="margin-top:16px;">
+            <div class="spaced">
+                <div class="summary-line">
+                    <span>Peran</span>
+                    <strong>{{ $user->role_label }}</strong>
+                </div>
+                <div class="summary-line">
+                    <span>Status akun</span>
+                    <span class="badge {{ $user->account_status_badge_class }}">{{ $user->account_status_label }}</span>
+                </div>
+                <div class="summary-line">
+                    <span>Dokumen KTP &amp; SIM</span>
+                    @if($user->dokumenPelanggan)
+                        <span class="badge {{ $user->dokumenPelanggan->status_badge_class }}">{{ $user->dokumenPelanggan->status_label }}</span>
+                    @else
+                        <span class="badge">Belum upload</span>
+                    @endif
+                </div>
+                @if($user->dokumenPelanggan && ! $user->dokumenPelanggan->isVerifiedWithPurgedFiles() && ($user->dokumenPelanggan->file_ktp || $user->dokumenPelanggan->file_sim))
+                    <div class="cell-links" style="justify-content:flex-end;">
+                        @if($user->dokumenPelanggan->file_ktp)<a href="{{ route('files.document', [$user->id, 'ktp']) }}" target="_blank" rel="noopener" class="text-link"><x-icon name="eye" /><span>KTP</span></a>@endif
+                        @if($user->dokumenPelanggan->file_sim)<a href="{{ route('files.document', [$user->id, 'sim']) }}" target="_blank" rel="noopener" class="text-link"><x-icon name="eye" /><span>SIM</span></a>@endif
+                    </div>
+                @endif
+                @if($user->dokumenPelanggan?->catatan_verifikasi)
+                    <p class="tiny muted" style="margin-top:8px;">{{ $user->dokumenPelanggan->catatan_verifikasi }}</p>
+                @endif
+            </div>
+
+            <hr class="rule" style="margin:20px 0;">
+
+            <button type="submit" class="btn btn-primary wfull">
                 <x-icon name="check" />
                 <span>Simpan Perubahan</span>
             </button>

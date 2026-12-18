@@ -122,12 +122,7 @@
             </span>
             @if($payments->hasPages())
                 <div class="inline-actions">
-                    @if($payments->onFirstPage())
-                        <span class="btn btn-outline btn-small" aria-disabled="true" style="opacity:.5;">
-                            <x-icon name="back" />
-                            <span>Sebelumnya</span>
-                        </span>
-                    @else
+                    @if(! $payments->onFirstPage())
                         <a href="{{ $payments->previousPageUrl() }}" class="btn btn-outline btn-small btn-icon" rel="prev" aria-label="Halaman sebelumnya" title="Halaman sebelumnya">
                             <x-icon name="back" />
                         </a>
@@ -136,11 +131,6 @@
                         <a href="{{ $payments->nextPageUrl() }}" class="btn btn-outline btn-small btn-icon" rel="next" aria-label="Halaman berikutnya" title="Halaman berikutnya">
                             <x-icon name="arrow" />
                         </a>
-                    @else
-                        <span class="btn btn-outline btn-small" aria-disabled="true" style="opacity:.5;">
-                            <span>Berikutnya</span>
-                            <x-icon name="arrow" />
-                        </span>
                     @endif
                 </div>
             @endif
