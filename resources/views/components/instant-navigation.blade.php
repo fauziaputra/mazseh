@@ -248,6 +248,15 @@
         visit(url, keepScroll ? window.scrollY : 0, onError);
     }
 
+    document.addEventListener('page:query-updated', event => {
+        const url = pageKey(event.detail);
+        if (url === currentUrl) return;
+
+        scrollPositions.set(currentUrl, window.scrollY);
+        history.pushState(null, '', url);
+        currentUrl = url;
+    });
+
     document.addEventListener('click', event => {
         const link = instantLink(event.target);
         if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

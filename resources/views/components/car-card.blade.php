@@ -23,7 +23,7 @@
     $detailUrl = route('catalog.show', $detailParams);
 @endphp
 
-<article class="car-card">
+<article class="car-card" @if($isAvailable) data-schedule-available @endif>
     <a class="car-media" href="{{ $detailUrl }}" aria-label="Lihat {{ $car->merk_model }}">
         <span class="car-tag">{{ $car->kategori->nama_kategori ?? 'Armada' }}</span>
         <img src="{{ asset($car->foto_mobil ?? 'assets/avanza.webp') }}" width="600" height="400" alt="{{ $car->merk_model }}" loading="lazy">
@@ -31,7 +31,7 @@
     <div class="car-body">
         <div class="car-heading">
             <h3>{{ $car->merk_model }}</h3>
-            <span class="availability" @if($isMaintenance) style="color:var(--amber)" @elseif(! $isValidRange) style="color:var(--red)" @elseif(! $isAvailable) style="color:var(--blue)" @endif>
+            <span class="availability" data-schedule-hide @if($isMaintenance) style="color:var(--amber)" @elseif(! $isValidRange) style="color:var(--red)" @elseif(! $isAvailable) style="color:var(--blue)" @endif>
                 @if($isMaintenance)
                     <x-icon name="wrench" />
                     <span>Perawatan</span>

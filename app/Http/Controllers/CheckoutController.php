@@ -126,7 +126,11 @@ class CheckoutController extends Controller
         ]);
 
         if (! $car->isAvailableForDates($validated['start'], $validated['end'])) {
-            return back()->with('error', 'Maaf, unit telah dipesan oleh pelanggan lain pada jadwal ini.');
+            return redirect()->route('catalog.show', [
+                'slug' => $car->slug,
+                'start' => $validated['start'],
+                'end' => $validated['end'],
+            ]);
         }
 
         $user->update([

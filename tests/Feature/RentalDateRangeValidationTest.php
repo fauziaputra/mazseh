@@ -49,9 +49,9 @@ class RentalDateRangeValidationTest extends TestCase
         $response->assertSee('value="'.$start.'"', false);
         $response->assertSee('value="'.$end.'"', false);
         $response->assertSee('min="'.$expectedMinEnd.'"', false);
-        $response->assertSee('<strong id="detail-days">-</strong>', false);
-        $response->assertSee('<strong id="detail-estimate">-</strong>', false);
-        $response->assertDontSee('Mobil tersedia pada rentang tanggal pilihan Anda.');
+        $response->assertSee('<strong id="detail-days" data-schedule-update data-schedule-clear>-</strong>', false);
+        $response->assertSee('<strong id="detail-estimate" data-schedule-update data-schedule-clear>-</strong>', false);
+        $response->assertDontSee('Mobil tersedia untuk');
         $response->assertDontSee('Sewa Mobil Ini');
 
         $sameDay = $this->get(route('catalog.show', ['slug' => $car->slug, 'start' => $start, 'end' => $start]));
@@ -106,7 +106,7 @@ class RentalDateRangeValidationTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('value="'.$start.'"', false);
         $response->assertSee('value="'.$expectedEnd.'"', false);
-        $response->assertSee('<strong id="detail-days">2 hari</strong>', false);
+        $response->assertSee('<strong id="detail-days" data-schedule-update data-schedule-clear>2 hari</strong>', false);
         $response->assertDontSee('data-server-error=', false);
         $response->assertDontSee('id="detail-availability-notice" class="notice error"', false);
     }
@@ -136,6 +136,71 @@ class RentalDateRangeValidationTest extends TestCase
             ->get(route('checkout.create', ['slug' => $car->slug, 'start' => $pastStart, 'end' => $start]))
             ->assertRedirect(route('catalog.show', ['slug' => $car->slug, 'start' => $pastStart, 'end' => $start]))
             ->assertSessionHas('error', RentalDateRangeService::ERROR_START_PAST);
+    }
+
+    public function test_checkout_rejects_dates_booked_after_the_customer_checked_availability(): void
+    {
+        $customer = User::where('email', 'pelanggan@mazseh.demo')->firstOrFail();
+        $otherCustomer = User::factory()->create();
+        $car = KatalogMobil::where('slug', 'fortuner')->firstOrFail();
+        $start = now()->addDays(90)->format('Y-m-d');
+        $end = now()->addDays(93)->format('Y-m-d');
+        $dates = ['start' => $start, 'end' => $end];
+        $detail = ['slug' => $car->slug, ...$dates];
+        $catalog = ['query' => $car->merk_model, ...$dates];
+
+        $this->actingAs($customer)
+            ->get(route('catalog.index', $catalog))
+            ->assertOk()
+            ->assertSeeInOrder(['Periksa Jadwal', 'id="catalog-availability-notice"', 'data-schedule-available'], false);
+
+        $this->get(route('catalog.show', $detail))
+            ->assertOk()
+            ->assertSeeInOrder(['Periksa Jadwal', 'Mobil tersedia untuk', 'Sewa Mobil Ini']);
+
+        $this->get(route('checkout.create', $detail))->assertOk();
+
+        Transaksi::create([
+            'user_id' => $otherCustomer->id,
+            'id_mobil' => $car->id_mobil,
+            'kode_booking' => 'MZS-CEKJDL',
+            'tanggal_mulai' => now()->addDays(91)->format('Y-m-d'),
+            'tanggal_selesai' => $end,
+            'waktu_ambil' => '09:00',
+            'opsi_pengemudi' => 'Lepas kunci',
+            'metode_pengambilan' => 'Ambil di pool MAZSEH',
+            'titik_jemput' => 'Pool MAZSEH Klaten',
+            'total_harga' => (float) $car->harga_sewa * 2,
+            'status_pesanan' => 'dikonfirmasi',
+        ]);
+
+        $this->from(route('checkout.create', $detail))
+            ->post(route('checkout.store', $car->slug), [
+                ...$dates,
+                'waktu_ambil' => '09:00',
+                'opsi_pengemudi' => 'Lepas kunci',
+                'metode_pengambilan' => 'Ambil di pool MAZSEH',
+                'titik_jemput' => 'Pool MAZSEH Klaten',
+                'name' => $customer->name,
+                'phone' => '081234567890',
+                'sim_number' => 'SIM-A-998877',
+            ])
+            ->assertRedirect(route('catalog.show', $detail));
+
+        $this->get(route('catalog.show', $detail))
+            ->assertOk()
+            ->assertSeeInOrder(['Periksa Jadwal', 'Mobil sudah dipesan', 'Unit Tidak Tersedia'])
+            ->assertDontSee('Sewa Mobil Ini');
+
+        $this->get(route('catalog.index', $catalog))
+            ->assertOk()
+            ->assertDontSee('<article class="car-card" data-schedule-available', false);
+
+        $this->assertDatabaseMissing('transaksi', [
+            'user_id' => $customer->id,
+            'id_mobil' => $car->id_mobil,
+            'tanggal_mulai' => $start,
+        ]);
     }
 
     /**

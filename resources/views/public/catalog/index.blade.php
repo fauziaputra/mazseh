@@ -49,7 +49,7 @@
                     <a href="{{ route('catalog.index') }}" class="text-link" style="min-height:auto;">Reset</a>
                 </div>
 
-                <form action="{{ route('catalog.index') }}" method="GET" id="catalog-filter-form" data-rental-range="1" data-navigation-error="catalog-navigation-error">
+                <form action="{{ route('catalog.index') }}" method="GET" id="catalog-filter-form" data-rental-range="1" data-schedule-check>
                     <div class="filter-fields">
                         <div class="field">
                             <label for="filter-query">Cari mobil</label>
@@ -129,19 +129,21 @@
                         <input type="hidden" name="sort" value="{{ request('sort', 'Pilihan MAZSEH') }}">
                     </div>
 
-                    <button type="submit" class="btn btn-dark wfull" style="gap:8px; margin-top:8px;">
-                        <x-icon name="search" />
-                        <span>Terapkan Filter</span>
+                    <button type="submit" class="btn btn-dark wfull" style="margin-top:8px;">
+                        Periksa Jadwal
                     </button>
+                    <div class="spaced" role="status" aria-atomic="true">
+                        <div id="catalog-availability-notice" data-schedule-notice hidden></div>
+                    </div>
                 </form>
             </aside>
 
             <!-- Car Grid & Toolbar -->
-            <div>
+            <div id="catalog-results" data-schedule-update>
                 @if(! $dateRange['is_valid'])
                     <div class="notice error" role="alert" style="margin-bottom:20px;">
                         <x-icon name="info" />
-                        <span>{{ $dateRange['error'] }}</span>
+                        <span data-schedule-error>{{ $dateRange['error'] }}</span>
                     </div>
                 @endif
 
@@ -186,6 +188,8 @@
             </div>
         </div>
     </div>
+
+    <x-schedule-check />
 
     @push('scripts')
     <script>
