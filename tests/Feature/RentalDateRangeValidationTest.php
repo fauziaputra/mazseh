@@ -41,18 +41,23 @@ class RentalDateRangeValidationTest extends TestCase
         $response = $this->get(route('catalog.show', ['slug' => $car->slug, 'start' => $start, 'end' => $end]));
 
         $response->assertStatus(200);
-        $response->assertSee(RentalDateRangeService::ERROR_END_NOT_AFTER_START);
+        $response->assertSee('id="detail-availability-notice" class="notice error"', false);
+        $response->assertSee('data-server-error="'.RentalDateRangeService::ERROR_END_NOT_AFTER_START.'"', false);
+        $response->assertSee('aria-invalid="true" aria-describedby="detail-end-error"', false);
         $response->assertSee('Tanggal tidak valid');
         $response->assertSee('Rentang Tanggal Tidak Valid');
         $response->assertSee('value="'.$start.'"', false);
         $response->assertSee('value="'.$end.'"', false);
         $response->assertSee('min="'.$expectedMinEnd.'"', false);
+        $response->assertSee('<strong id="detail-days">-</strong>', false);
+        $response->assertSee('<strong id="detail-estimate">-</strong>', false);
         $response->assertDontSee('Mobil tersedia pada rentang tanggal pilihan Anda.');
         $response->assertDontSee('Sewa Mobil Ini');
 
         $sameDay = $this->get(route('catalog.show', ['slug' => $car->slug, 'start' => $start, 'end' => $start]));
         $sameDay->assertStatus(200);
-        $sameDay->assertSee(RentalDateRangeService::ERROR_END_NOT_AFTER_START);
+        $sameDay->assertSee('data-server-error="'.RentalDateRangeService::ERROR_END_NOT_AFTER_START.'"', false);
+        $sameDay->assertSee('id="detail-availability-notice" class="notice error"', false);
         $sameDay->assertDontSee('Sewa Mobil Ini');
     }
 
@@ -67,22 +72,23 @@ class RentalDateRangeValidationTest extends TestCase
 
         $this->get(route('catalog.show', ['slug' => $car->slug, 'start' => $pastStart, 'end' => $futureEnd]))
             ->assertStatus(200)
-            ->assertSee(RentalDateRangeService::ERROR_START_PAST)
+            ->assertSee('data-server-error="'.RentalDateRangeService::ERROR_START_PAST.'"', false)
+            ->assertSee('aria-invalid="true" aria-describedby="detail-start-error"', false)
             ->assertDontSee('Sewa Mobil Ini');
 
         $this->get('/cars/'.$car->slug.'?start=2027-02-31&end='.$futureEnd)
             ->assertStatus(200)
-            ->assertSee(RentalDateRangeService::ERROR_START_INVALID)
+            ->assertSee('data-server-error="'.RentalDateRangeService::ERROR_START_INVALID.'"', false)
             ->assertDontSee('Sewa Mobil Ini');
 
         $this->get('/cars/'.$car->slug.'?start=&end='.$futureEnd)
             ->assertStatus(200)
-            ->assertSee(RentalDateRangeService::ERROR_START_REQUIRED)
+            ->assertSee('data-server-error="'.RentalDateRangeService::ERROR_START_REQUIRED.'"', false)
             ->assertDontSee('Sewa Mobil Ini');
 
         $this->get('/cars/'.$car->slug.'?start[]=bad&end='.$futureEnd)
             ->assertStatus(200)
-            ->assertSee(RentalDateRangeService::ERROR_START_INVALID)
+            ->assertSee('data-server-error="'.RentalDateRangeService::ERROR_START_INVALID.'"', false)
             ->assertDontSee('Sewa Mobil Ini');
     }
 
@@ -100,7 +106,9 @@ class RentalDateRangeValidationTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('value="'.$start.'"', false);
         $response->assertSee('value="'.$expectedEnd.'"', false);
-        $response->assertDontSee(RentalDateRangeService::ERROR_END_NOT_AFTER_START);
+        $response->assertSee('<strong id="detail-days">2 hari</strong>', false);
+        $response->assertDontSee('data-server-error=', false);
+        $response->assertDontSee('id="detail-availability-notice" class="notice error"', false);
     }
 
     /**
@@ -164,6 +172,25 @@ class RentalDateRangeValidationTest extends TestCase
             ->assertSessionHasErrors([
                 'end' => RentalDateRangeService::ERROR_END_NOT_AFTER_START,
             ]);
+
+        $this->actingAs($customer)
+            ->followingRedirects()
+            ->from(route('checkout.create', ['slug' => $car->slug, 'start' => $start, 'end' => $end]))
+            ->post(route('checkout.store', $car->slug), [
+                'start' => $end,
+                'end' => $start,
+                'waktu_ambil' => '09:00',
+                'opsi_pengemudi' => 'Lepas kunci',
+                'metode_pengambilan' => 'Ambil di pool MAZSEH',
+                'titik_jemput' => 'Pool MAZSEH Klaten',
+                'name' => $customer->name,
+                'phone' => '081234567890',
+                'sim_number' => 'SIM-A-998877',
+            ])
+            ->assertStatus(200)
+            ->assertSee('data-server-error="'.RentalDateRangeService::ERROR_END_NOT_AFTER_START.'"', false)
+            ->assertSee('aria-invalid="true" aria-describedby="checkout-end-error"', false)
+            ->assertSee('<strong id="summary-grand-total">-</strong>', false);
     }
 
     /**
@@ -176,25 +203,27 @@ class RentalDateRangeValidationTest extends TestCase
 
         $catalogResponse = $this->get(route('catalog.index', ['start' => $start, 'end' => $end]));
         $catalogResponse->assertStatus(200);
-        $catalogResponse->assertSee(RentalDateRangeService::ERROR_END_NOT_AFTER_START);
+        $catalogResponse->assertSee('data-server-error="'.RentalDateRangeService::ERROR_END_NOT_AFTER_START.'"', false);
+        $catalogResponse->assertSee('aria-invalid="true" aria-describedby="filter-end-error"', false);
         $catalogResponse->assertSee('Rentang tanggal belum valid');
         $catalogResponse->assertSee('Tanggal tidak valid');
         $catalogResponse->assertDontSee('<span>Tersedia</span>', false);
 
         $homeResponse = $this->get(route('home', ['start' => $start, 'end' => $end]));
         $homeResponse->assertStatus(200);
-        $homeResponse->assertSee(RentalDateRangeService::ERROR_END_NOT_AFTER_START);
+        $homeResponse->assertSee('data-server-error="'.RentalDateRangeService::ERROR_END_NOT_AFTER_START.'"', false);
+        $homeResponse->assertSee('aria-invalid="true" aria-describedby="home-date-error"', false);
         $homeResponse->assertDontSee('<span>Tersedia</span>', false);
 
         $this->get('/cars?start[]=bad&end=abc')
             ->assertStatus(200)
-            ->assertSee(RentalDateRangeService::ERROR_START_INVALID);
+            ->assertSee('data-server-error="'.RentalDateRangeService::ERROR_START_INVALID.'"', false);
     }
 
     /**
-     * Pastikan formulir walk-in dan reschedule kasir memakai validasi rentang dinamis dan menolak rentang terbalik.
+     * Pastikan formulir walk-in kasir memakai validasi rentang dinamis dan menolak rentang terbalik.
      */
-    public function test_kasir_walk_in_and_reschedule_enforce_date_range_validation(): void
+    public function test_kasir_walk_in_enforces_date_range_validation(): void
     {
         $kasir = User::where('email', 'kasir@mazseh.demo')->firstOrFail();
         $customer = User::where('email', 'pelanggan@mazseh.demo')->firstOrFail();
@@ -204,7 +233,8 @@ class RentalDateRangeValidationTest extends TestCase
             ->get(route('kasir.transaksi.create'))
             ->assertStatus(200)
             ->assertSee('data-rental-range="1"', false)
-            ->assertSee('id="walkin-end-error"', false);
+            ->assertSee('id="walkin-end-error"', false)
+            ->assertDontSee('data-server-error=', false);
 
         $this->actingAs($kasir)
             ->post(route('kasir.transaksi.store'), [
@@ -222,6 +252,16 @@ class RentalDateRangeValidationTest extends TestCase
             ->assertSessionHasErrors([
                 'end' => 'Tanggal selesai sewa harus setelah tanggal mulai.',
             ]);
+    }
+
+    /**
+     * Pastikan formulir reschedule kasir memakai validasi rentang dinamis dan menolak rentang terbalik.
+     */
+    public function test_kasir_reschedule_enforces_date_range_validation(): void
+    {
+        $kasir = User::where('email', 'kasir@mazseh.demo')->firstOrFail();
+        $customer = User::where('email', 'pelanggan@mazseh.demo')->firstOrFail();
+        $car = KatalogMobil::where('slug', 'fortuner')->firstOrFail();
 
         $orderStart = now()->addDays(50)->format('Y-m-d');
         $orderEnd = now()->addDays(52)->format('Y-m-d');
