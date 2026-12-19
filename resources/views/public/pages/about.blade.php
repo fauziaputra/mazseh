@@ -36,6 +36,36 @@
             </div>
         </div>
 
+        <section class="section team-section" aria-labelledby="team-heading">
+            <div class="section-head">
+                <h2 id="team-heading">Tim Pengembang</h2>
+            </div>
+            <div class="team-grid">
+                @foreach($teamMembers as $member)
+                    <article class="team-card">
+                        <div class="team-photo">
+                            @if($member['photo_exists'])
+                                <img
+                                    src="{{ asset($member['photo']) }}"
+                                    width="400"
+                                    height="500"
+                                    alt="{{ $member['name'] }}, {{ $member['role'] }}"
+                                    loading="lazy"
+                                    decoding="async"
+                                >
+                            @else
+                                <span class="team-initials" aria-hidden="true">{{ $member['initials'] }}</span>
+                            @endif
+                        </div>
+                        <div class="team-meta">
+                            <h3>{{ $member['name'] }}</h3>
+                            <p class="team-role">{{ $member['role'] }}</p>
+                        </div>
+                    </article>
+                @endforeach
+            </div>
+        </section>
+
         <div class="section">
             <div class="contact-banner">
                 <div>

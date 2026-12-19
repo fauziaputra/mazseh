@@ -2280,6 +2280,84 @@ form[data-rental-range] input[type=date]:is([aria-invalid="true"], :user-invalid
   margin-top: 12px;
 }
 
+.team-section {
+  padding-bottom: 0;
+}
+
+.team-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.team-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.team-photo {
+  aspect-ratio: 4 / 5;
+  background: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+}
+
+.team-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.team-initials {
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: -.03em;
+  color: var(--sub);
+}
+
+.team-meta {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.team-meta h3 {
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--ink);
+  margin: 0;
+}
+
+.team-role {
+  font-size: 13px;
+  color: var(--sub);
+  margin: 0;
+}
+
+@media(max-width:1023px) {
+  .team-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+@media(max-width:480px) {
+  .team-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .contact-options {
   display: flex;
   flex-direction: column;
